@@ -1,3 +1,6 @@
+import { name, version } from '../package.json';
+import small from '../runtime-assets/small/package.json';
+import tiny from '../runtime-assets/tiny/package.json';
 import type { OcrEngine, OcrModel, OcrResult, OcrSelectOptions } from './runtime';
 import type { OcrWorkerAssets, OcrWorkerRequest, OcrWorkerResponse } from './worker-protocol';
 
@@ -16,10 +19,10 @@ interface PendingTask {
     reject: (error: Error) => void;
 }
 
-const builtInAssets: OcrWorkerAssets = {
-    detection: '__OCR_SELECT_ASSET__./assets/ocr-select/tiny/det.onnx',
-    recognition: '__OCR_SELECT_ASSET__./assets/ocr-select/tiny/rec.onnx',
-    dictionary: '__OCR_SELECT_ASSET__./assets/ocr-select/tiny/dictionary.json',
+/** 传给 assetBaseUrl 时，分别从主包和对应的模型包加载指定版本的资源。 */
+export const JSDELIVR_ASSET_BASE_URL = `https://cdn.jsdelivr.net/npm/${name}@${version}/dist/assets/ocr-select/`;
+const modelPackages = { tiny, small };
+const bundledOrt = {
     wasm: '__OCR_SELECT_ASSET__./assets/ocr-select/ort/ort-wasm-simd-threaded.asyncify.wasm',
     wasmModule: '__OCR_SELECT_ASSET__./assets/ocr-select/ort/ort-wasm-simd-threaded.asyncify.mjs',
 };
@@ -30,19 +33,25 @@ function resolveAssets(
     detection: OcrModel,
     recognition: OcrModel,
 ): OcrWorkerAssets {
-    if (!assetBaseUrl && detection === 'tiny' && recognition === 'tiny') return builtInAssets;
-    const base = new URL(assetBaseUrl || '/ocr-select/', document.baseURI);
+    const base = new URL(assetBaseUrl || '/img-text-selection/', document.baseURI);
     if (!base.pathname.endsWith('/')) base.pathname += '/';
-    function asset(key: keyof OcrWorkerAssets, directory: OcrModel | 'ort', file: string) {
-        if (!assetBaseUrl && directory !== 'small') return builtInAssets[key];
-        return new URL(`${directory}/${file}`, base).href;
+    function modelUrl(size: OcrModel, file: string) {
+        if (base.href === JSDELIVR_ASSET_BASE_URL) {
+            const pkg = modelPackages[size];
+            return `https://cdn.jsdelivr.net/npm/${pkg.name}@${pkg.version}/${file}`;
+        }
+        return new URL(`${size}/${file}`, base).href;
     }
     return {
-        detection: asset('detection', detection, 'det.onnx'),
-        recognition: asset('recognition', recognition, 'rec.onnx'),
-        dictionary: asset('dictionary', recognition, 'dictionary.json'),
-        wasm: asset('wasm', 'ort', 'ort-wasm-simd-threaded.asyncify.wasm'),
-        wasmModule: asset('wasmModule', 'ort', 'ort-wasm-simd-threaded.asyncify.mjs'),
+        detection: modelUrl(detection, 'det.onnx'),
+        recognition: modelUrl(recognition, 'rec.onnx'),
+        dictionary: modelUrl(recognition, 'dictionary.json'),
+        wasm: assetBaseUrl
+            ? new URL('ort/ort-wasm-simd-threaded.asyncify.wasm', base).href
+            : bundledOrt.wasm,
+        wasmModule: assetBaseUrl
+            ? new URL('ort/ort-wasm-simd-threaded.asyncify.mjs', base).href
+            : bundledOrt.wasmModule,
     };
 }
 

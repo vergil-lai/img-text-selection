@@ -1,14 +1,19 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
-import { downloadModel } from './models.mjs';
+import { copyTiny, defaultOutput, downloadModel } from './models.mjs';
 
 const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { output: { type: 'string', default: 'public/ocr-select' } },
+    options: { output: { type: 'string', default: defaultOutput } },
 });
-if (positionals.length !== 2 || positionals[0] !== 'download' || positionals[1] !== 'small') {
-    console.error('Usage: npx img-text-selection download small [--output public/ocr-select]');
+const [command, size = 'tiny'] = positionals;
+if (command !== 'download' || positionals.length > 2 || !['tiny', 'small'].includes(size)) {
+    console.error(
+        'Usage: npx img-text-selection download [tiny|small] [--output public/img-text-selection]',
+    );
     process.exitCode = 1;
+} else if (size === 'tiny') {
+    await copyTiny(values.output);
 } else {
-    await downloadModel('small', values.output);
+    await downloadModel(size, values.output);
 }

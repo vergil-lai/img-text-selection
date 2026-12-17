@@ -38,13 +38,6 @@ jobs:
             - name: Generate Tiny and Small runtime assets
               run: pnpm build-assets
 
-            - name: Archive optional Small model
-              uses: actions/upload-artifact@v4
-              with:
-                  name: ocr-select-small-${{ github.ref_name }}
-                  path: runtime-assets/small/
-                  if-no-files-found: error
-
             - name: Build package
               run: pnpm build
 
@@ -56,6 +49,23 @@ jobs:
 
             - name: Lint
               run: pnpm lint
+
+            - name: Publish new model versions before the main package
+              run: |
+                  for size in tiny small; do
+                    directory="./runtime-assets/$size"
+                    spec=$(node -p "const pkg = require('$directory/package.json'); pkg.name + '@' + pkg.version")
+                    if published=$(npm view "$spec" dist.integrity 2>/dev/null); then
+                      local_integrity=$(npm pack "$directory" --dry-run --json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8'))[0].integrity")
+                      if [ "$published" != "$local_integrity" ]; then
+                        echo "::error::$spec differs from the registry. Check the package and bump the model version if needed."
+                        exit 1
+                      fi
+                      echo "$spec already published with matching integrity"
+                    else
+                      npm publish "$directory" --provenance --access public
+                    fi
+                  done
 
             - name: Publish package
               run: npm publish --provenance --access public

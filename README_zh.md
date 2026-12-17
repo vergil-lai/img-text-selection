@@ -13,7 +13,7 @@ img-text-selection 为页面中的 `<img>` 带来与普通文字一致的阅读�
 ## 特性
 
 - **完全本地，隐私友好** — 识别在浏览器内的 Web Worker 中执行，图片与识别数据不出本地
-- **零配置开箱即用** — PP-OCRv6 Tiny 检测/识别模型、字符字典与 ONNX Runtime 运行时全部内置在 npm 包中，安装即用，无需额外下载或配置
+- **本地模型** — 主包内置 ONNX Runtime，默认安装独立的 PP-OCRv6 Tiny 模型包，Small 按需获取
 - **WebGPU 优先，WASM 自动回退** — 支持时启用 WebGPU 加速，否则回退到 WASM SIMD，主流现代浏览器均可运行
 - **原生选择体验** — 文字层逐行对齐原图（含倾斜文本行自动旋转），拖选、复制的行为与普通网页文字一致
 - **不阻塞主线程** — 推理流水线在模块 Worker 中运行，页面交互保持流畅
@@ -31,6 +31,16 @@ img-text-selection 为页面中的 `<img>` 带来与普通文字一致的阅读�
 ```bash
 npm install img-text-selection
 ```
+
+主包依赖 `img-text-selection-model-tiny`。安装脚本自动将 Tiny 的 `det.onnx`、`rec.onnx` 和 `dictionary.json` 复制到项目的 `public/img-text-selection/tiny/`，已有文件会保留。请确保部署时将 `public/img-text-selection/` 发布到 `/img-text-selection/`。
+
+如果包管理器禁用了安装脚本、构建环境复用了依赖缓存，或者需要更新已有文件，在应用根目录执行以下命令。它会从已安装的 Tiny 包重新复制文件，无需访问模型下载站。
+
+```bash
+npx img-text-selection download tiny
+```
+
+省略型号也会选择 Tiny。使用 pnpm 且不希望运行依赖安装脚本时，可在本项目的 `pnpm-workspace.yaml` 中将 `allowBuilds.img-text-selection` 设为 `false`，然后手动执行上述命令。
 
 ## 快速开始
 
@@ -137,13 +147,13 @@ const runtime = createOcrSelect({
 
 #### 选择 Tiny 或 Small
 
-省略 `model` 时，检测和识别都使用 npm 包内的 PP-OCRv6 Tiny。如需 Small，在应用项目根目录执行以下命令，再构建或部署应用。
+省略 `model` 时，检测和识别都使用 PP-OCRv6 Tiny。要使用 Small，在应用根目录执行以下命令，再构建或部署应用。
 
 ```bash
 npx img-text-selection download small
 ```
 
-命令从 Hugging Face 上的 PaddlePaddle 官方仓库下载指定版本的检测模型、识别模型和字典，写入 `public/ocr-select/small/`（约 31 MB）。确保部署后可通过 `/ocr-select/small/` 访问这三个文件。升级包后重新执行命令即可更新资源。
+命令从 Hugging Face 上的 PaddlePaddle 官方仓库下载固定版本的检测模型、识别模型和字典，写入 `public/img-text-selection/small/`（约 31 MB），不影响同级的 `tiny/`。如已安装独立包 `img-text-selection-model-small`，也可以直接将其中的三个模型文件复制到该目录。
 
 ```typescript
 const small = createOcrSelect({ model: 'small' });
@@ -152,11 +162,11 @@ const mixed = createOcrSelect({
 });
 ```
 
-检测和识别均可选 `'tiny'` 或 `'small'`。字典随识别模型切换。默认从包内加载 Tiny 和 ONNX Runtime，仅从静态目录加载所选的 Small 文件。
+检测和识别均可选 `'tiny'` 或 `'small'`。字典随识别模型切换。浏览器默认从 `/img-text-selection/` 下的对应目录加载模型，使用主包内的 ONNX Runtime。缺少本地文件时不会自动访问 CDN。
 
 #### 直接使用 jsDelivr
 
-包内的 [jsDelivr 地址](https://github.com/jsdelivr/jsdelivr#publishing-packages) `JSDELIVR_ASSET_BASE_URL` 仅适用于纯 Tiny 配置。使用 Small 或混合配置时，请使用默认路径或自定义资源目录。
+显式传入 `JSDELIVR_ASSET_BASE_URL` 后，浏览器通过 [jsDelivr](https://github.com/jsdelivr/jsdelivr#publishing-packages) 从两个独立模型包中按需加载文件，从主包加载 ONNX Runtime。支持 Tiny、Small 及混合配置，无需部署本地模型目录。
 
 ```ts
 import { createOcrSelect, JSDELIVR_ASSET_BASE_URL } from 'img-text-selection';
@@ -166,13 +176,13 @@ const runtime = createOcrSelect({
 });
 ```
 
-该地址固定到当前安装的包版本，升级时自动更新。首次识别需要能访问 `cdn.jsdelivr.net`。只有模型、字典、WASM 和配套的 `.mjs` 从 CDN 加载，Worker 脚本仍随应用加载，图片不会发送到 CDN。
+各资源地址分别锁定到对应包的版本。首次识别需要能访问 `cdn.jsdelivr.net`。只有模型、字典、WASM 和配套的 `.mjs` 从 CDN 加载，Worker 脚本仍随应用加载，图片不会发送到 CDN。
 
 `assetBaseUrl` 和 `JSDELIVR_ASSET_BASE_URL` 从 `0.1.2` 开始提供。
 
 #### 自定义 CDN 或静态资源目录
 
-`assetBaseUrl` 会覆盖所有资源的根目录。将当前安装版本的 `node_modules/img-text-selection/dist/assets/ocr-select/` 下的 `tiny/` 和 `ort/` 复制到同一个目录。如需 Small，执行 `npx img-text-selection download small --output public/ocr`，将生成的 `public/ocr/small/` 放在 `tiny/` 和 `ort/` 旁边。部署后将 `assetBaseUrl` 指向它们的共同父目录。
+自定义 `assetBaseUrl` 会覆盖全部资源路径。把 `node_modules/img-text-selection/dist/assets/ocr-select/ort/` 复制到 `public/img-text-selection/`，与所需的 `tiny/`、`small/` 并列。部署后将 `assetBaseUrl` 指向它们的共同父目录。两个下载命令都支持用 `--output public/ocr` 更改输出根目录。
 
 ```ts
 const runtime = createOcrSelect({

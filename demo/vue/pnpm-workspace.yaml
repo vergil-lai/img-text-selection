@@ -1,6 +1,10 @@
 packages: []
 
+overrides:
+    img-text-selection-model-tiny: link:../../runtime-assets/tiny
+
 allowBuilds:
+    'img-text-selection@file:../..': true
     esbuild: true
     protobufjs: true
 

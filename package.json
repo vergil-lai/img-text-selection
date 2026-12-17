@@ -24,9 +24,14 @@
     "bin": {
         "img-text-selection": "./scripts/download.mjs"
     },
+    "workspaces": [
+        "runtime-assets/tiny",
+        "runtime-assets/small"
+    ],
     "files": [
         "dist",
         "scripts/download.mjs",
+        "scripts/install-tiny.mjs",
         "scripts/models.mjs",
         "README.md",
         "LICENSE"
@@ -50,6 +55,7 @@
         "access": "public"
     },
     "scripts": {
+        "postinstall": "node scripts/install-tiny.mjs",
         "build-assets": "node scripts/build-assets.mjs",
         "build": "vite build && tsc -p tsconfig.build.json --pretty false",
         "commitlint": "commitlint --last --verbose",
@@ -60,6 +66,9 @@
         "prepare": "husky",
         "typecheck": "tsc -b --pretty false",
         "test": "vitest run"
+    },
+    "dependencies": {
+        "img-text-selection-model-tiny": "1.0.0"
     },
     "devDependencies": {
         "@commitlint/cli": "^20.5.0",

@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { createOcrSelect } from '../src/index';
+import { createOcrSelect, JSDELIVR_ASSET_BASE_URL } from '../src/index';
 import { WorkerOcrEngine } from '../src/worker-engine';
 import type { OcrResult } from '../src/runtime';
 
@@ -64,9 +64,9 @@ describe('WorkerOcrEngine', () => {
                 taskId: expect.any(String),
                 image: expect.any(ArrayBuffer),
                 assets: {
-                    detection: expect.stringContaining('/ocr-select/tiny/det.onnx'),
-                    recognition: expect.stringContaining('/ocr-select/tiny/rec.onnx'),
-                    dictionary: expect.stringContaining('/ocr-select/tiny/dictionary.json'),
+                    detection: expect.stringContaining('/img-text-selection/tiny/det.onnx'),
+                    recognition: expect.stringContaining('/img-text-selection/tiny/rec.onnx'),
+                    dictionary: expect.stringContaining('/img-text-selection/tiny/dictionary.json'),
                     wasm: expect.stringContaining(
                         '/ocr-select/ort/ort-wasm-simd-threaded.asyncify.wasm',
                     ),
@@ -80,14 +80,22 @@ describe('WorkerOcrEngine', () => {
     });
 
     const bundled = '__OCR_SELECT_ASSET__./assets/ocr-select/';
-    const small = new URL('/ocr-select/small/', document.baseURI).href;
+    const tiny = new URL('/img-text-selection/tiny/', document.baseURI).href;
+    const small = new URL('/img-text-selection/small/', document.baseURI).href;
     const cdn = 'https://cdn.example.com/ocr/v1/';
     const local = new URL('/ocr-assets/', document.baseURI).href;
     test.each([
-        [undefined, 'tiny', bundled + 'tiny/', bundled + 'tiny/', bundled],
+        [undefined, 'tiny', tiny, tiny, bundled],
         [undefined, 'small', small, small, bundled],
-        [undefined, { detection: 'tiny', recognition: 'small' }, bundled + 'tiny/', small, bundled],
-        [undefined, { detection: 'small', recognition: 'tiny' }, small, bundled + 'tiny/', bundled],
+        [undefined, { detection: 'tiny', recognition: 'small' }, tiny, small, bundled],
+        [undefined, { detection: 'small', recognition: 'tiny' }, small, tiny, bundled],
+        [
+            JSDELIVR_ASSET_BASE_URL,
+            { detection: 'small', recognition: 'tiny' },
+            'https://cdn.jsdelivr.net/npm/img-text-selection-model-small@1.0.0/',
+            'https://cdn.jsdelivr.net/npm/img-text-selection-model-tiny@1.0.0/',
+            JSDELIVR_ASSET_BASE_URL,
+        ],
         [
             'https://cdn.example.com/ocr/v1',
             { detection: 'tiny', recognition: 'small' },

@@ -40,7 +40,7 @@ export type OcrModel = 'tiny' | 'small';
 export interface OcrSelectOptions {
     /** 默认使用 Tiny。分开指定时，字典跟随识别模型。 */
     model?: OcrModel | { detection: OcrModel; recognition: OcrModel };
-    /** 统一指定资源根目录。默认使用包内 Tiny 和 ORT，Small 从 /ocr-select/small/ 加载。 */
+    /** 默认从 /img-text-selection/ 加载模型，使用包内 ORT。可指定自托管根目录或 JSDELIVR_ASSET_BASE_URL。 */
     assetBaseUrl?: string;
     cache?: {
         /** 最多缓存的识别结果数，默认 100，设为 0 关闭缓存。 */

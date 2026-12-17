@@ -1,5 +1,27 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { constants, copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
+
+export const defaultOutput = 'public/img-text-selection';
+
+export async function copyTiny(output, overwrite = true) {
+    const require = createRequire(import.meta.url);
+    const source = dirname(require.resolve('img-text-selection-model-tiny/package.json'));
+    const directory = resolve(output, 'tiny');
+    await mkdir(directory, { recursive: true });
+    for (const file of ['det.onnx', 'rec.onnx', 'dictionary.json']) {
+        try {
+            await copyFile(
+                resolve(source, file),
+                resolve(directory, file),
+                overwrite ? 0 : constants.COPYFILE_EXCL,
+            );
+        } catch (error) {
+            if (overwrite || error.code !== 'EEXIST') throw error;
+        }
+    }
+    console.log(`PP-OCRv6 tiny: ${directory}`);
+}
 
 const revisions = {
     tiny: {

@@ -8,6 +8,15 @@ const distAssets = resolve(import.meta.dirname, '../dist/assets');
 const distRoot = resolve(import.meta.dirname, '../dist');
 
 describe('npm package output', () => {
+    test('depends only on the matching Tiny model package', async () => {
+        const main = JSON.parse(await readFile(resolve(distRoot, '../package.json'), 'utf8'));
+        const tiny = JSON.parse(
+            await readFile(resolve(distRoot, '../runtime-assets/tiny/package.json'), 'utf8'),
+        );
+        expect(main.dependencies[tiny.name]).toBe(tiny.version);
+        expect(main.dependencies).not.toHaveProperty('img-text-selection-model-small');
+    });
+
     test('exports a jsDelivr URL pinned to the published package version', async () => {
         const { name, version } = JSON.parse(
             await readFile(resolve(distRoot, '../package.json'), 'utf8'),
@@ -32,21 +41,20 @@ describe('npm package output', () => {
         expect(declarations).toContain("from 'vue'");
     });
 
-    test('ships Tiny and ONNX Runtime assets as files beside the worker', async () => {
+    test('ships only ONNX Runtime beside the worker', async () => {
         const requiredAssets = [
-            'ocr-select/tiny/det.onnx',
-            'ocr-select/tiny/rec.onnx',
-            'ocr-select/tiny/dictionary.json',
             'ocr-select/ort/ort-wasm-simd-threaded.asyncify.mjs',
             'ocr-select/ort/ort-wasm-simd-threaded.asyncify.wasm',
         ];
 
         await expect(
             Promise.all(requiredAssets.map((file) => stat(resolve(distAssets, file)))),
-        ).resolves.toHaveLength(5);
-        await expect(stat(resolve(distAssets, 'ocr-select/small'))).rejects.toMatchObject({
-            code: 'ENOENT',
-        });
+        ).resolves.toHaveLength(2);
+        for (const size of ['tiny', 'small']) {
+            await expect(stat(resolve(distAssets, 'ocr-select', size))).rejects.toMatchObject({
+                code: 'ENOENT',
+            });
+        }
     });
 
     test('keeps binary assets out of JavaScript and exposes traceable URLs to consumers', async () => {
@@ -70,7 +78,7 @@ describe('npm package output', () => {
         expect(
             chunks.some((chunk) =>
                 chunk.includes(
-                    'new URL("./assets/ocr-select/tiny/det.onnx", import.meta.url).href',
+                    'new URL("./assets/ocr-select/ort/ort-wasm-simd-threaded.asyncify.wasm", import.meta.url).href',
                 ),
             ),
         ).toBe(true);

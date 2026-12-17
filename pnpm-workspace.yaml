@@ -1,4 +1,8 @@
-packages: []
+packages:
+    - runtime-assets/tiny
+    - runtime-assets/small
+
+linkWorkspacePackages: true
 
 allowBuilds:
     esbuild: true

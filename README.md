@@ -13,7 +13,7 @@
 ## Features
 
 - **Local processing.** Images and recognition results stay in the browser.
-- **Bundled OCR assets.** The npm package includes the PP-OCRv6 Tiny detection and recognition models, character dictionary, and ONNX Runtime files. No separate model setup is required.
+- **Local OCR assets.** The main package includes ONNX Runtime and installs the separate PP-OCRv6 Tiny package by default. Small is optional.
 - **Hardware acceleration.** The runtime uses WebGPU when available and falls back to WebAssembly (WASM) SIMD.
 - **Native text selection.** Each line follows the position and angle of the text in the image, including tilted lines.
 - **Background recognition.** A Web Worker runs inference so the page stays responsive.
@@ -31,6 +31,16 @@
 ```bash
 npm install img-text-selection
 ```
+
+The main package depends on `img-text-selection-model-tiny`. Its install script copies `det.onnx`, `rec.onnx` and `dictionary.json` to your project's `public/img-text-selection/tiny/`, preserving existing files. Serve `public/img-text-selection/` at `/img-text-selection/`.
+
+If your package manager blocks install scripts, your build reuses cached dependencies, or you want to refresh existing files, run this command at the app root. It copies files from the installed Tiny package without contacting a model host.
+
+```bash
+npx img-text-selection download tiny
+```
+
+Omitting the model name also selects Tiny. If you use pnpm and prefer to skip the install script, set `allowBuilds.img-text-selection` to `false` in your project's `pnpm-workspace.yaml` and run the command manually.
 
 ## Quick start
 
@@ -137,13 +147,13 @@ const runtime = createOcrSelect({
 
 #### Choose Tiny or Small
 
-Omit `model` or set it to `'tiny'` to use the bundled PP-OCRv6 Tiny models for both stages. To use Small, run this command from your app root before building or deploying.
+Omit `model` or set it to `'tiny'` to use PP-OCRv6 Tiny for both stages. To use Small, run this command from your app root before building or deploying.
 
 ```bash
 npx img-text-selection download small
 ```
 
-The command downloads pinned versions of the detection model, recognition model and dictionary from PaddlePaddle on Hugging Face into `public/ocr-select/small/` (about 31 MB). Serve those three files at `/ocr-select/small/`. Run the command again after upgrading the package.
+The command downloads pinned versions of the detection model, recognition model and dictionary from PaddlePaddle on Hugging Face into `public/img-text-selection/small/` (about 31 MB). It leaves `tiny/` untouched. If you already installed `img-text-selection-model-small`, you can also copy its three model files into this directory.
 
 ```typescript
 const small = createOcrSelect({ model: 'small' });
@@ -152,11 +162,11 @@ const mixed = createOcrSelect({
 });
 ```
 
-Each stage accepts `'tiny'` or `'small'`. The dictionary follows the recognition model. By default, the runtime loads Tiny and ONNX Runtime from the package and requests only the selected Small files from your static directory.
+Each stage accepts `'tiny'` or `'small'`. The dictionary follows the recognition model. By default, the browser reads models from `/img-text-selection/` and uses the bundled ONNX Runtime. Missing files do not trigger a CDN fallback.
 
 #### Load assets from jsDelivr
 
-The exported `JSDELIVR_ASSET_BASE_URL` points to the [jsDelivr npm CDN](https://github.com/jsdelivr/jsdelivr#publishing-packages) and supports Tiny only. For Small or mixed models, use the default paths or a custom asset directory.
+Pass `JSDELIVR_ASSET_BASE_URL` to load the selected files from the independent model packages and ONNX Runtime from the main package via [jsDelivr](https://github.com/jsdelivr/jsdelivr#publishing-packages). Tiny, Small and mixed configurations work without deploying local models.
 
 ```ts
 import { createOcrSelect, JSDELIVR_ASSET_BASE_URL } from 'img-text-selection';
@@ -166,13 +176,13 @@ const runtime = createOcrSelect({
 });
 ```
 
-The URL tracks the installed package version and changes when you upgrade. The first recognition requires access to `cdn.jsdelivr.net`. The CDN serves only the models, dictionary, WASM binary, and matching `.mjs` module. Your app still serves the worker script, and the library never sends images to the CDN.
+Each URL pins the corresponding package version. The first recognition requires access to `cdn.jsdelivr.net`. The CDN serves only the models, dictionary, WASM binary, and matching `.mjs` module. Your app still serves the worker script, and the library never sends images to the CDN.
 
 `assetBaseUrl` and `JSDELIVR_ASSET_BASE_URL` are available from version `0.1.2`.
 
 #### Use a custom CDN or static directory
 
-`assetBaseUrl` overrides the root for all assets. Copy `tiny/` and `ort/` from `node_modules/img-text-selection/dist/assets/ocr-select/` into one directory. For Small, run `npx img-text-selection download small --output public/ocr` and place the resulting `public/ocr/small/` alongside `tiny/` and `ort/`. Set `assetBaseUrl` to their shared parent URL.
+A custom `assetBaseUrl` overrides the root for all assets. Copy `node_modules/img-text-selection/dist/assets/ocr-select/ort/` into `public/img-text-selection/` alongside the required `tiny/` and `small/` directories. Set `assetBaseUrl` to their shared parent URL. Both download commands accept `--output public/ocr` to change the output root.
 
 ```ts
 const runtime = createOcrSelect({

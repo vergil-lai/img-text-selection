@@ -16,8 +16,8 @@ function builtInAssetUrls(): Plugin {
                 },
             );
             if (replacements === 0) return null;
-            if (replacements !== 5) {
-                throw new Error(`Expected 5 OCR runtime assets, found ${replacements}`);
+            if (replacements !== 2) {
+                throw new Error(`Expected 2 ONNX Runtime assets, found ${replacements}`);
             }
             return { code: transformed, map: null };
         },
@@ -31,13 +31,11 @@ export default defineConfig({
         {
             name: 'copy-ocr-runtime-assets',
             async closeBundle() {
-                for (const directory of ['tiny', 'ort']) {
-                    await cp(
-                        resolve(import.meta.dirname, 'runtime-assets', directory),
-                        resolve(import.meta.dirname, 'dist/assets/ocr-select', directory),
-                        { recursive: true },
-                    );
-                }
+                await cp(
+                    resolve(import.meta.dirname, 'runtime-assets/ort'),
+                    resolve(import.meta.dirname, 'dist/assets/ocr-select/ort'),
+                    { recursive: true },
+                );
             },
         },
     ],

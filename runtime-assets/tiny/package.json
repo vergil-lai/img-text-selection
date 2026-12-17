@@ -1,0 +1,16 @@
+{
+    "name": "img-text-selection-model-tiny",
+    "version": "1.0.0",
+    "description": "PP-OCRv6 Tiny ONNX detection, recognition and dictionary for img-text-selection",
+    "license": "Apache-2.0",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/vergil-lai/img-text-selection.git",
+        "directory": "runtime-assets/tiny"
+    },
+    "files": [
+        "det.onnx",
+        "rec.onnx",
+        "dictionary.json"
+    ]
+}
