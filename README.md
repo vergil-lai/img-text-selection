@@ -2,6 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/img-text-selection)](https://www.npmjs.com/package/img-text-selection)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![在线体验](https://img.shields.io/badge/Live-Demo-6246ec)](https://img-text-selection.pages.dev/)
 
 > 识别之后，直接选择 —— 让网页图片里的文字可拖选、可复制。
 
@@ -201,7 +202,7 @@ const runtime = createOcrSelect({
 
 ## 运行 Demo
 
-在线体验页的源码位于 [playground](./playground)，默认示例取自 [PrintBridge](https://github.com/vergil-lai/print-bridge) 的打印机设置和任务记录截图。也可以拖入本地图片或直接粘贴截图。
+[打开在线 Demo](https://img-text-selection.pages.dev/) 即可体验，也可以拖入本地图片或直接粘贴截图。示例截图来自 [PrintBridge](https://github.com/vergil-lai/print-bridge)，体验页源码位于 [playground](./playground)。
 
 ```bash
 pnpm install
