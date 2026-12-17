@@ -21,18 +21,12 @@
         "type": "git",
         "url": "git+https://github.com/vergil-lai/img-text-selection.git"
     },
-    "bin": {
-        "img-text-selection": "./scripts/download.mjs"
-    },
     "workspaces": [
         "runtime-assets/tiny",
         "runtime-assets/small"
     ],
     "files": [
         "dist",
-        "scripts/download.mjs",
-        "scripts/install-tiny.mjs",
-        "scripts/models.mjs",
         "README.md",
         "LICENSE"
     ],
@@ -55,7 +49,6 @@
         "access": "public"
     },
     "scripts": {
-        "postinstall": "node scripts/install-tiny.mjs",
         "build-assets": "node scripts/build-assets.mjs",
         "build": "vite build && tsc -p tsconfig.build.json --pretty false",
         "commitlint": "commitlint --last --verbose",
@@ -68,7 +61,7 @@
         "test": "vitest run"
     },
     "dependencies": {
-        "img-text-selection-model-tiny": "1.0.0"
+        "@img-text-selection/model-ppocrv6-tiny": "1.1.0"
     },
     "devDependencies": {
         "@commitlint/cli": "^20.5.0",

@@ -1,6 +1,5 @@
 import { name, version } from '../package.json';
-import small from '../runtime-assets/small/package.json';
-import tiny from '../runtime-assets/tiny/package.json';
+import tiny from '@img-text-selection/model-ppocrv6-tiny';
 import type { OcrEngine, OcrModel, OcrResult, OcrSelectOptions } from './runtime';
 import type { OcrWorkerAssets, OcrWorkerRequest, OcrWorkerResponse } from './worker-protocol';
 
@@ -21,7 +20,6 @@ interface PendingTask {
 
 /** 传给 assetBaseUrl 时，分别从主包和对应的模型包加载指定版本的资源。 */
 export const JSDELIVR_ASSET_BASE_URL = `https://cdn.jsdelivr.net/npm/${name}@${version}/dist/assets/ocr-select/`;
-const modelPackages = { tiny, small };
 const bundledOrt = {
     wasm: '__OCR_SELECT_ASSET__./assets/ocr-select/ort/ort-wasm-simd-threaded.asyncify.wasm',
     wasmModule: '__OCR_SELECT_ASSET__./assets/ocr-select/ort/ort-wasm-simd-threaded.asyncify.mjs',
@@ -33,25 +31,28 @@ function resolveAssets(
     detection: OcrModel,
     recognition: OcrModel,
 ): OcrWorkerAssets {
-    const base = new URL(assetBaseUrl || '/img-text-selection/', document.baseURI);
+    if (!assetBaseUrl) {
+        return {
+            detection: detection.det,
+            recognition: recognition.rec,
+            dictionary: recognition.dictionary,
+            ...bundledOrt,
+        };
+    }
+    const base = new URL(assetBaseUrl, document.baseURI);
     if (!base.pathname.endsWith('/')) base.pathname += '/';
-    function modelUrl(size: OcrModel, file: string) {
+    function modelUrl(model: OcrModel, file: string) {
         if (base.href === JSDELIVR_ASSET_BASE_URL) {
-            const pkg = modelPackages[size];
-            return `https://cdn.jsdelivr.net/npm/${pkg.name}@${pkg.version}/${file}`;
+            return `https://cdn.jsdelivr.net/npm/${model.name}@${model.version}/${file}`;
         }
-        return new URL(`${size}/${file}`, base).href;
+        return new URL(`${model.directory}/${file}`, base).href;
     }
     return {
         detection: modelUrl(detection, 'det.onnx'),
         recognition: modelUrl(recognition, 'rec.onnx'),
         dictionary: modelUrl(recognition, 'dictionary.json'),
-        wasm: assetBaseUrl
-            ? new URL('ort/ort-wasm-simd-threaded.asyncify.wasm', base).href
-            : bundledOrt.wasm,
-        wasmModule: assetBaseUrl
-            ? new URL('ort/ort-wasm-simd-threaded.asyncify.mjs', base).href
-            : bundledOrt.wasmModule,
+        wasm: new URL('ort/ort-wasm-simd-threaded.asyncify.wasm', base).href,
+        wasmModule: new URL('ort/ort-wasm-simd-threaded.asyncify.mjs', base).href,
     };
 }
 
@@ -82,12 +83,14 @@ export class WorkerOcrEngine implements OcrEngine {
     #disposed = false;
 
     constructor(options: WorkerEngineOptions = {}) {
-        const { model = 'tiny' } = options;
-        this.#detection = typeof model === 'string' ? model : model.detection;
-        this.#recognition = typeof model === 'string' ? model : model.recognition;
-        for (const size of [this.#detection, this.#recognition]) {
-            if (size !== 'tiny' && size !== 'small')
-                throw new TypeError('Expected model "tiny" or "small"');
+        const { model = tiny } = options;
+        const mixed = typeof model === 'object' && 'detection' in model;
+        this.#detection = mixed ? model.detection : model;
+        this.#recognition = mixed ? model.recognition : model;
+        if (!this.#detection?.det || !this.#recognition?.rec || !this.#recognition.dictionary) {
+            throw new TypeError(
+                'Expected a model package or separate detection and recognition packages',
+            );
         }
         this.#assetBaseUrl = options.assetBaseUrl;
         this.#workerFactory = options.workerFactory ?? defaultWorkerFactory;

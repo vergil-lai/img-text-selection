@@ -56,7 +56,7 @@ export default defineConfig({
             cssFileName: 'index',
         },
         rolldownOptions: {
-            external: ['vue'],
+            external: ['vue', '@img-text-selection/model-ppocrv6-tiny'],
         },
         sourcemap: true,
         minify: false,

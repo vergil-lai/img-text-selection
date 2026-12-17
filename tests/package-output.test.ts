@@ -13,8 +13,11 @@ describe('npm package output', () => {
         const tiny = JSON.parse(
             await readFile(resolve(distRoot, '../runtime-assets/tiny/package.json'), 'utf8'),
         );
+        expect(main.scripts.postinstall).toBeUndefined();
+        expect(main.bin).toBeUndefined();
+        expect(tiny.name).toBe('@img-text-selection/model-ppocrv6-tiny');
         expect(main.dependencies[tiny.name]).toBe(tiny.version);
-        expect(main.dependencies).not.toHaveProperty('img-text-selection-model-small');
+        expect(main.dependencies).not.toHaveProperty('@img-text-selection/model-ppocrv6-small');
     });
 
     test('exports a jsDelivr URL pinned to the published package version', async () => {

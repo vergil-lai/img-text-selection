@@ -1,3 +1,4 @@
+import smallModel from '@img-text-selection/model-ppocrv6-small';
 import { createOcrSelect } from 'img-text-selection';
 import type { OcrSelectBinding, OcrSelectRuntime, OcrSelectState } from 'img-text-selection';
 import 'img-text-selection/style.css';
@@ -68,7 +69,7 @@ type Mode = 'getContent' | 'getTables' | 'getText';
 let mode: Mode = 'getContent';
 let ready = false;
 const models = document.querySelector('#models')!;
-const small = models.querySelector<HTMLInputElement>('[value="small"]')!;
+const small = models.querySelector<HTMLInputElement>('[value="ppocrv6-small"]')!;
 let runtime: OcrSelectRuntime;
 let binding: OcrSelectBinding;
 const closeZoom = setupZoom(image);
@@ -91,13 +92,9 @@ function onStateChange(state: OcrSelectState) {
     renderStatus();
 }
 
-function selectedModel() {
-    return small.checked ? 'small' : 'tiny';
-}
-
 function bindModel() {
     runtime = createOcrSelect({
-        model: selectedModel(),
+        ...(small.checked && { model: smallModel }),
         cache: { maxEntries: 6 },
     });
     binding = runtime.attach(image);
@@ -366,11 +363,19 @@ document
     .querySelector('#theme')!
     .addEventListener('click', () => document.body.classList.toggle('dark'));
 
+function modelSnippet() {
+    return small.checked
+        ? `import small from '@img-text-selection/model-ppocrv6-small';
+
+const runtime = createOcrSelect({ model: small });`
+        : 'const runtime = createOcrSelect();';
+}
+
 const snippets = [
     () => `import { createOcrSelect } from 'img-text-selection';
 import 'img-text-selection/style.css';
 
-const runtime = createOcrSelect({ model: '${selectedModel()}' });
+${modelSnippet()}
 const photo = document.querySelector<HTMLImageElement>('#photo')!;
 await photo.decode();
 const binding = runtime.attach(photo);
@@ -382,7 +387,7 @@ import { createOcrSelectPlugin } from 'img-text-selection/vue';
 import 'img-text-selection/style.css';
 import App from './App.vue';
 
-const runtime = createOcrSelect({ model: '${selectedModel()}' });
+${modelSnippet()}
 createApp(App).use(createOcrSelectPlugin({ runtime })).mount('#app');
 
 // ${zh ? '在 App.vue 的 <template> 内使用' : 'Inside <template> in App.vue'}
@@ -393,7 +398,7 @@ const languages = document.querySelectorAll<HTMLButtonElement>('#languages butto
 let snippet = 0;
 function renderSnippet() {
     document.querySelector('.install code')!.textContent = small.checked
-        ? 'npm install img-text-selection && npx img-text-selection download small'
+        ? 'npm install img-text-selection @img-text-selection/model-ppocrv6-small'
         : 'npm install img-text-selection';
     code.textContent = snippets[snippet]!();
 }

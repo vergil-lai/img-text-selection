@@ -1,3 +1,5 @@
+import tinyModel from '@img-text-selection/model-ppocrv6-tiny';
+import smallModel from '../runtime-assets/small';
 import { describe, expect, test, vi } from 'vitest';
 import { createOcrSelect, JSDELIVR_ASSET_BASE_URL } from '../src/index';
 import { WorkerOcrEngine } from '../src/worker-engine';
@@ -64,9 +66,9 @@ describe('WorkerOcrEngine', () => {
                 taskId: expect.any(String),
                 image: expect.any(ArrayBuffer),
                 assets: {
-                    detection: expect.stringContaining('/img-text-selection/tiny/det.onnx'),
-                    recognition: expect.stringContaining('/img-text-selection/tiny/rec.onnx'),
-                    dictionary: expect.stringContaining('/img-text-selection/tiny/dictionary.json'),
+                    detection: tinyModel.det,
+                    recognition: tinyModel.rec,
+                    dictionary: tinyModel.dictionary,
                     wasm: expect.stringContaining(
                         '/ocr-select/ort/ort-wasm-simd-threaded.asyncify.wasm',
                     ),
@@ -80,25 +82,25 @@ describe('WorkerOcrEngine', () => {
     });
 
     const bundled = '__OCR_SELECT_ASSET__./assets/ocr-select/';
-    const tiny = new URL('/img-text-selection/tiny/', document.baseURI).href;
-    const small = new URL('/img-text-selection/small/', document.baseURI).href;
+    const tiny = new URL('.', tinyModel.det).href;
+    const small = new URL('.', smallModel.det).href;
     const cdn = 'https://cdn.example.com/ocr/v1/';
     const local = new URL('/ocr-assets/', document.baseURI).href;
     test.each([
-        [undefined, 'tiny', tiny, tiny, bundled],
-        [undefined, 'small', small, small, bundled],
-        [undefined, { detection: 'tiny', recognition: 'small' }, tiny, small, bundled],
-        [undefined, { detection: 'small', recognition: 'tiny' }, small, tiny, bundled],
+        [undefined, tinyModel, tiny, tiny, bundled],
+        [undefined, smallModel, small, small, bundled],
+        [undefined, { detection: tinyModel, recognition: smallModel }, tiny, small, bundled],
+        [undefined, { detection: smallModel, recognition: tinyModel }, small, tiny, bundled],
         [
             JSDELIVR_ASSET_BASE_URL,
-            { detection: 'small', recognition: 'tiny' },
-            'https://cdn.jsdelivr.net/npm/img-text-selection-model-small@1.0.0/',
-            'https://cdn.jsdelivr.net/npm/img-text-selection-model-tiny@1.0.0/',
+            { detection: smallModel, recognition: tinyModel },
+            `https://cdn.jsdelivr.net/npm/@img-text-selection/model-ppocrv6-small@${smallModel.version}/`,
+            `https://cdn.jsdelivr.net/npm/@img-text-selection/model-ppocrv6-tiny@${tinyModel.version}/`,
             JSDELIVR_ASSET_BASE_URL,
         ],
         [
             'https://cdn.example.com/ocr/v1',
-            { detection: 'tiny', recognition: 'small' },
+            { detection: tinyModel, recognition: smallModel },
             cdn + 'tiny/',
             cdn + 'small/',
             cdn,

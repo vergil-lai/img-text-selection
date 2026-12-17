@@ -8,6 +8,7 @@
         "preview": "vite preview"
     },
     "dependencies": {
+        "@img-text-selection/model-ppocrv6-small": "1.1.0",
         "img-text-selection": "file:.."
     },
     "devDependencies": {

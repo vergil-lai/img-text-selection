@@ -40,12 +40,12 @@ export type OcrSelectState =
     | { status: 'error'; error: unknown }
     | { status: 'disposed' };
 
-export type OcrModel = 'tiny' | 'small';
+export type OcrModel = typeof import('@img-text-selection/model-ppocrv6-tiny').default;
 
 export interface OcrSelectOptions {
-    /** 默认使用 Tiny。分开指定时，字典跟随识别模型。 */
+    /** 默认使用 PP-OCRv6 Tiny。分开指定时，字典跟随识别模型。 */
     model?: OcrModel | { detection: OcrModel; recognition: OcrModel };
-    /** 默认从 /img-text-selection/ 加载模型，使用包内 ORT。可指定自托管根目录或 JSDELIVR_ASSET_BASE_URL。 */
+    /** 默认使用模型包导出的资源地址和主包内的 ORT。可指定自托管根目录或 JSDELIVR_ASSET_BASE_URL。 */
     assetBaseUrl?: string;
     cache?: {
         /** 最多缓存的识别结果数，默认 100，设为 0 关闭缓存。 */

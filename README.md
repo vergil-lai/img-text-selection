@@ -13,7 +13,7 @@
 ## Features
 
 - **Local processing.** Images and recognition results stay in the browser.
-- **Local OCR assets.** The main package includes ONNX Runtime and installs the separate PP-OCRv6 Tiny package by default. Small is optional.
+- **Local OCR assets.** The main package includes ONNX Runtime and installs the separate PP-OCRv6 Tiny package by default. PP-OCRv6 Small is optional.
 - **Hardware acceleration.** The runtime uses WebGPU when available and falls back to WebAssembly (WASM) SIMD.
 - **Native text selection.** Each line follows the position and angle of the text in the image, including tilted lines.
 - **Background recognition.** A Web Worker runs inference so the page stays responsive.
@@ -32,15 +32,7 @@
 npm install img-text-selection
 ```
 
-The main package depends on `img-text-selection-model-tiny`. Its install script copies `det.onnx`, `rec.onnx` and `dictionary.json` to your project's `public/img-text-selection/tiny/`, preserving existing files. Serve `public/img-text-selection/` at `/img-text-selection/`.
-
-If your package manager blocks install scripts, your build reuses cached dependencies, or you want to refresh existing files, run this command at the app root. It copies files from the installed Tiny package without contacting a model host.
-
-```bash
-npx img-text-selection download tiny
-```
-
-Omitting the model name also selects Tiny. If you use pnpm and prefer to skip the install script, set `allowBuilds.img-text-selection` to `false` in your project's `pnpm-workspace.yaml` and run the command manually.
+The main package depends on `@img-text-selection/model-ppocrv6-tiny`. Your bundler emits the model assets from `node_modules`. Installation leaves your project’s `public` directory untouched.
 
 ## Quick start
 
@@ -125,6 +117,42 @@ function onStateChange(next: OcrSelectState): void {
 
 The directive accepts `onStateChange` and `onError` callbacks. Its target must render as a native `<img>`. To reuse an existing runtime, pass it to `createOcrSelectPlugin({ runtime })`.
 
+## Model selection
+
+Both models come from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR). Omit `model` to use PP-OCRv6 Tiny. To switch models, pass the default export of a model package (available since `1.1.0`).
+
+| Model          | npm package                                                                                                      | Model size |
+| -------------- | ---------------------------------------------------------------------------------------------------------------- | ---------- |
+| PP-OCRv6 Tiny  | [@img-text-selection/model-ppocrv6-tiny](https://www.npmjs.com/package/@img-text-selection/model-ppocrv6-tiny)   | ~6 MB      |
+| PP-OCRv6 Small | [@img-text-selection/model-ppocrv6-small](https://www.npmjs.com/package/@img-text-selection/model-ppocrv6-small) | ~31 MB     |
+
+To use PP-OCRv6 Small, install the optional package in your project.
+
+```bash
+npm install @img-text-selection/model-ppocrv6-small
+```
+
+```typescript
+import { createOcrSelect } from 'img-text-selection';
+import small from '@img-text-selection/model-ppocrv6-small';
+
+const runtime = createOcrSelect({ model: small });
+```
+
+You can also choose separate models for detection and recognition. The dictionary follows the recognition model. Declare Tiny as a direct dependency if you import it in your app.
+
+```typescript
+import { createOcrSelect } from 'img-text-selection';
+import tiny from '@img-text-selection/model-ppocrv6-tiny';
+import small from '@img-text-selection/model-ppocrv6-small';
+
+const runtime = createOcrSelect({
+    model: { detection: tiny, recognition: small },
+});
+```
+
+The build includes Tiny and any additional models you import. On first use, the browser fetches only the selected model files and ONNX Runtime. The default configuration makes no CDN requests.
+
 ## API
 
 ### `createOcrSelect(options?: OcrSelectOptions): OcrSelectRuntime`
@@ -133,7 +161,6 @@ Creates a runtime with the built-in OCR worker. Each runtime has its own result 
 
 ```typescript
 const runtime = createOcrSelect({
-    model: 'tiny',
     cache: {
         maxEntries: 100,
         ttl: 3_600_000,
@@ -145,28 +172,9 @@ const runtime = createOcrSelect({
 - `ttl` sets the lifetime in milliseconds from the time the result enters the cache. Cache hits do not extend it. Reading an expired entry removes it and triggers recognition again. No timer runs while the cache is idle.
 - You can set either option independently. Set either to `0` to disable result caching.
 
-#### Choose Tiny or Small
-
-Omit `model` or set it to `'tiny'` to use PP-OCRv6 Tiny for both stages. To use Small, run this command from your app root before building or deploying.
-
-```bash
-npx img-text-selection download small
-```
-
-The command downloads pinned versions of the detection model, recognition model and dictionary from PaddlePaddle on Hugging Face into `public/img-text-selection/small/` (about 31 MB). It leaves `tiny/` untouched. If you already installed `img-text-selection-model-small`, you can also copy its three model files into this directory.
-
-```typescript
-const small = createOcrSelect({ model: 'small' });
-const mixed = createOcrSelect({
-    model: { detection: 'tiny', recognition: 'small' },
-});
-```
-
-Each stage accepts `'tiny'` or `'small'`. The dictionary follows the recognition model. By default, the browser reads models from `/img-text-selection/` and uses the bundled ONNX Runtime. Missing files do not trigger a CDN fallback.
-
 #### Load assets from jsDelivr
 
-Pass `JSDELIVR_ASSET_BASE_URL` to load the selected files from the independent model packages and ONNX Runtime from the main package via [jsDelivr](https://github.com/jsdelivr/jsdelivr#publishing-packages). Tiny, Small and mixed configurations work without deploying local models.
+Pass `JSDELIVR_ASSET_BASE_URL` to load the selected files from the independent model packages and ONNX Runtime from the main package via [jsDelivr](https://github.com/jsdelivr/jsdelivr#publishing-packages). PP-OCRv6 Tiny, PP-OCRv6 Small and mixed configurations work without deploying local models.
 
 ```ts
 import { createOcrSelect, JSDELIVR_ASSET_BASE_URL } from 'img-text-selection';
@@ -182,7 +190,7 @@ Each URL pins the corresponding package version. The first recognition requires 
 
 #### Use a custom CDN or static directory
 
-A custom `assetBaseUrl` overrides the root for all assets. Copy `node_modules/img-text-selection/dist/assets/ocr-select/ort/` into `public/img-text-selection/` alongside the required `tiny/` and `small/` directories. Set `assetBaseUrl` to their shared parent URL. Both download commands accept `--output public/ocr` to change the output root.
+A custom `assetBaseUrl` overrides all asset URLs. Deploy the main package’s `dist/assets/ocr-select/ort/` as `ort/` and each model package’s `det.onnx`, `rec.onnx` and `dictionary.json` under `tiny/` or `small/`. Point `assetBaseUrl` at their shared parent directory.
 
 ```ts
 const runtime = createOcrSelect({
@@ -273,7 +281,7 @@ The playground starts in Simplified Chinese if your browser prefers Chinese, or 
 
 - **Bundlers.** The runtime references assets with `new URL(..., import.meta.url)`. Vite and Webpack 5+ copy these files during the build. Check that your deployment includes all of them.
 - **Cross-origin images.** The worker engine uses `fetch` to read the original image bytes. Serve images from the same origin or configure the image server to return the appropriate CORS headers.
-- **First load.** The first activation loads the models (about 6 MB for Tiny or 31 MB for Small) and ONNX Runtime WASM (about 23 MB) on demand. HTTP caching determines whether later visits reuse them. The files have the same size when served from a custom `assetBaseUrl`.
+- **First load.** The first activation loads the models (about 6 MB for PP-OCRv6 Tiny or 31 MB for PP-OCRv6 Small) and ONNX Runtime WASM (about 23 MB) on demand. HTTP caching determines whether later visits reuse them. The files have the same size when served from a custom `assetBaseUrl`.
 
 ## License
 

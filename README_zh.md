@@ -13,7 +13,7 @@ img-text-selection 为页面中的 `<img>` 带来与普通文字一致的阅读�
 ## 特性
 
 - **完全本地，隐私友好** — 识别在浏览器内的 Web Worker 中执行，图片与识别数据不出本地
-- **本地模型** — 主包内置 ONNX Runtime，默认安装独立的 PP-OCRv6 Tiny 模型包，Small 按需获取
+- **本地模型** — 主包内置 ONNX Runtime，默认安装独立的 PP-OCRv6 Tiny 模型包，PP-OCRv6 Small 按需获取
 - **WebGPU 优先，WASM 自动回退** — 支持时启用 WebGPU 加速，否则回退到 WASM SIMD，主流现代浏览器均可运行
 - **原生选择体验** — 文字层逐行对齐原图（含倾斜文本行自动旋转），拖选、复制的行为与普通网页文字一致
 - **不阻塞主线程** — 推理流水线在模块 Worker 中运行，页面交互保持流畅
@@ -32,15 +32,7 @@ img-text-selection 为页面中的 `<img>` 带来与普通文字一致的阅读�
 npm install img-text-selection
 ```
 
-主包依赖 `img-text-selection-model-tiny`。安装脚本自动将 Tiny 的 `det.onnx`、`rec.onnx` 和 `dictionary.json` 复制到项目的 `public/img-text-selection/tiny/`，已有文件会保留。请确保部署时将 `public/img-text-selection/` 发布到 `/img-text-selection/`。
-
-如果包管理器禁用了安装脚本、构建环境复用了依赖缓存，或者需要更新已有文件，在应用根目录执行以下命令。它会从已安装的 Tiny 包重新复制文件，无需访问模型下载站。
-
-```bash
-npx img-text-selection download tiny
-```
-
-省略型号也会选择 Tiny。使用 pnpm 且不希望运行依赖安装脚本时，可在本项目的 `pnpm-workspace.yaml` 中将 `allowBuilds.img-text-selection` 设为 `false`，然后手动执行上述命令。
+主包依赖 `@img-text-selection/model-ppocrv6-tiny`。模型文件保存在 `node_modules` 中，由构建工具生成静态资源。安装时不会写入项目的 `public` 目录。
 
 ## 快速开始
 
@@ -125,6 +117,42 @@ function onStateChange(next: OcrSelectState): void {
 
 指令值可传入 `onStateChange` 与 `onError` 回调；指令只能用于最终挂载为原生 `<img>` 的元素。如需自定义 runtime，可使用 `createOcrSelectPlugin({ runtime })` 传入已有实例。
 
+## 模型选择
+
+两款模型均来自 [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)。省略 `model` 时默认使用 PP-OCRv6 Tiny。要切换模型，请传入模型包的默认导出（从 `1.1.0` 开始提供）。
+
+| 模型           | npm 包                                                                                                           | 模型大小 |
+| -------------- | ---------------------------------------------------------------------------------------------------------------- | -------- |
+| PP-OCRv6 Tiny  | [@img-text-selection/model-ppocrv6-tiny](https://www.npmjs.com/package/@img-text-selection/model-ppocrv6-tiny)   | 约 6 MB  |
+| PP-OCRv6 Small | [@img-text-selection/model-ppocrv6-small](https://www.npmjs.com/package/@img-text-selection/model-ppocrv6-small) | 约 31 MB |
+
+要使用 PP-OCRv6 Small，在项目中安装可选的模型包。
+
+```bash
+npm install @img-text-selection/model-ppocrv6-small
+```
+
+```typescript
+import { createOcrSelect } from 'img-text-selection';
+import small from '@img-text-selection/model-ppocrv6-small';
+
+const runtime = createOcrSelect({ model: small });
+```
+
+也可以分别指定检测和识别模型。字典跟随识别模型。如果应用直接导入 Tiny，建议也将它声明为项目的直接依赖。
+
+```typescript
+import { createOcrSelect } from 'img-text-selection';
+import tiny from '@img-text-selection/model-ppocrv6-tiny';
+import small from '@img-text-selection/model-ppocrv6-small';
+
+const runtime = createOcrSelect({
+    model: { detection: tiny, recognition: small },
+});
+```
+
+构建产物会包含默认的 Tiny 和应用导入的其他模型。首次识别时，浏览器只请求所选模型的文件及 ONNX Runtime。默认不会访问 CDN。
+
 ## API
 
 ### `createOcrSelect(options?: OcrSelectOptions): OcrSelectRuntime`
@@ -133,7 +161,6 @@ function onStateChange(next: OcrSelectState): void {
 
 ```typescript
 const runtime = createOcrSelect({
-    model: 'tiny',
     cache: {
         maxEntries: 100,
         ttl: 3_600_000,
@@ -145,28 +172,9 @@ const runtime = createOcrSelect({
 - `ttl` 为有效期，单位为毫秒，从识别结果写入时算起，命中不会续期。读取过期结果时会将其删除并重新识别，空闲时不启动定时器。
 - 两项均可单独设置，任一项设为 `0` 即关闭结果缓存。
 
-#### 选择 Tiny 或 Small
-
-省略 `model` 时，检测和识别都使用 PP-OCRv6 Tiny。要使用 Small，在应用根目录执行以下命令，再构建或部署应用。
-
-```bash
-npx img-text-selection download small
-```
-
-命令从 Hugging Face 上的 PaddlePaddle 官方仓库下载固定版本的检测模型、识别模型和字典，写入 `public/img-text-selection/small/`（约 31 MB），不影响同级的 `tiny/`。如已安装独立包 `img-text-selection-model-small`，也可以直接将其中的三个模型文件复制到该目录。
-
-```typescript
-const small = createOcrSelect({ model: 'small' });
-const mixed = createOcrSelect({
-    model: { detection: 'tiny', recognition: 'small' },
-});
-```
-
-检测和识别均可选 `'tiny'` 或 `'small'`。字典随识别模型切换。浏览器默认从 `/img-text-selection/` 下的对应目录加载模型，使用主包内的 ONNX Runtime。缺少本地文件时不会自动访问 CDN。
-
 #### 直接使用 jsDelivr
 
-显式传入 `JSDELIVR_ASSET_BASE_URL` 后，浏览器通过 [jsDelivr](https://github.com/jsdelivr/jsdelivr#publishing-packages) 从两个独立模型包中按需加载文件，从主包加载 ONNX Runtime。支持 Tiny、Small 及混合配置，无需部署本地模型目录。
+显式传入 `JSDELIVR_ASSET_BASE_URL` 后，浏览器通过 [jsDelivr](https://github.com/jsdelivr/jsdelivr#publishing-packages) 从两个独立模型包中按需加载文件，从主包加载 ONNX Runtime。支持 PP-OCRv6 Tiny、PP-OCRv6 Small 及混合配置，无需部署本地模型目录。
 
 ```ts
 import { createOcrSelect, JSDELIVR_ASSET_BASE_URL } from 'img-text-selection';
@@ -182,7 +190,7 @@ const runtime = createOcrSelect({
 
 #### 自定义 CDN 或静态资源目录
 
-自定义 `assetBaseUrl` 会覆盖全部资源路径。把 `node_modules/img-text-selection/dist/assets/ocr-select/ort/` 复制到 `public/img-text-selection/`，与所需的 `tiny/`、`small/` 并列。部署后将 `assetBaseUrl` 指向它们的共同父目录。两个下载命令都支持用 `--output public/ocr` 更改输出根目录。
+自定义 `assetBaseUrl` 会覆盖全部资源路径。将主包的 `dist/assets/ocr-select/ort/` 部署到资源根目录下的 `ort/`，将各模型包中的 `det.onnx`、`rec.onnx` 和 `dictionary.json` 部署到对应的 `tiny/` 或 `small/`。将 `assetBaseUrl` 指向它们的共同父目录。
 
 ```ts
 const runtime = createOcrSelect({
@@ -273,7 +281,7 @@ pnpm dev
 
 - **构建工具** — 运行时资源通过 `new URL(..., import.meta.url)` 引用，Vite / Webpack 5+ 会在构建时自动拷贝，请确保产物完整保留包内静态资源
 - **跨域图片** — 识别前会 `fetch` 图片原始字节，跨域图片需返回正确的 CORS 响应头（或使用同源图片）
-- **首次加载** — 首次激活时按需加载模型（Tiny 约 6 MB，Small 约 31 MB）与 ONNX Runtime WASM（约 23 MB），后续能否复用取决于 HTTP 缓存策略。可用 `assetBaseUrl` 指定 CDN，文件大小不变
+- **首次加载** — 首次激活时按需加载模型（PP-OCRv6 Tiny 约 6 MB，PP-OCRv6 Small 约 31 MB）与 ONNX Runtime WASM（约 23 MB），后续能否复用取决于 HTTP 缓存策略。可用 `assetBaseUrl` 指定 CDN，文件大小不变
 
 ## License
 
