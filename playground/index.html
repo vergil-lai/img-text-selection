@@ -1,14 +1,17 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta
             name="description"
-            content="在浏览器本地自动识别图片，放大、拖选和复制图片中的文字。试用 img-text-selection 的原生 TypeScript 和 Vue 3 接入示例。"
+            content="Select and copy text directly from images. Try local OCR in your browser and explore TypeScript and Vue 3 examples."
+            data-zh="在浏览器本地自动识别图片，放大、拖选和复制图片中的文字。试用 img-text-selection 的原生 TypeScript 和 Vue 3 接入示例。"
         />
         <link rel="icon" href="/src/mark.svg" />
-        <title>图片文字选择 · img-text-selection</title>
+        <title data-zh="图片文字选择 · img-text-selection">
+            Select text in images · img-text-selection
+        </title>
     </head>
     <body>
         <header>
@@ -22,10 +25,15 @@
                     />img-text-selection</span
                 >
                 <nav>
-                    <a href="#quickstart">快速接入</a>
+                    <a href="#quickstart" data-zh="快速接入">Quick start</a>
                     <a href="https://www.npmjs.com/package/img-text-selection">npm</a>
                     <a href="https://github.com/vergil-lai/img-text-selection">GitHub ↗</a>
-                    <button id="theme" aria-label="切换明暗主题" title="切换明暗主题">
+                    <button
+                        id="theme"
+                        aria-label="Toggle dark mode"
+                        title="Toggle dark mode"
+                        data-zh-label="切换明暗主题"
+                    >
                         <svg viewBox="0 0 24 24">
                             <path d="M21 13a9 9 0 1 1-10-10 7 7 0 0 0 10 10Z" />
                         </svg>
@@ -36,45 +44,93 @@
         <main class="wrap">
             <section class="hero">
                 <div class="intro">
-                    <h1>直接<mark>选中</mark><br />图片里的文字</h1>
-                    <p>图片会自动识别。直接在原图上拖选、复制文字，也可以点击图片放大查看。</p>
+                    <h1>
+                        <span data-zh="直接">Select </span><mark data-zh="选中">text</mark
+                        ><br /><span data-zh="图片里的文字"> in images</span>
+                    </h1>
+                    <p
+                        data-zh="图片会自动识别。直接在原图上拖选、复制文字，也可以点击图片放大查看。"
+                    >
+                        Text is detected automatically. Drag to select and copy it, or click the
+                        image to zoom in.
+                    </p>
                     <button class="primary" id="choose">
                         <svg viewBox="0 0 24 24">
                             <path
                                 d="M12 15V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"
                             />
                         </svg>
-                        选择本地图片
+                        <span data-zh="选择本地图片">Choose an image</span>
                     </button>
                     <input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden />
-                    <p class="hint">或拖入图片、按 <kbd id="paste">Ctrl + V</kbd> 粘贴截图</p>
+                    <p class="hint">
+                        <span data-zh="或拖入图片、按">Or drop an image or press</span>
+                        <kbd id="paste">Ctrl + V</kbd> <span data-zh="粘贴截图">to paste</span>
+                    </p>
                     <p class="privacy">
                         <svg viewBox="0 0 24 24">
                             <path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5Z M8.5 11.5l2.5 2.5 5-5" />
                         </svg>
-                        浏览器本地识别，图片不会上传
+                        <span data-zh="浏览器本地识别，图片不会上传"
+                            >Images stay in your browser</span
+                        >
                     </p>
                     <p role="alert" id="error"></p>
                 </div>
                 <div class="demo">
                     <div class="row toolbar">
-                        <div id="samples" aria-label="示例图片" role="group"></div>
-                        <button id="layer" aria-pressed="false" title="高亮识别出的文字">
+                        <div
+                            id="samples"
+                            aria-label="Sample images"
+                            data-zh-label="示例图片"
+                            role="group"
+                        ></div>
+                        <button
+                            id="layer"
+                            aria-pressed="false"
+                            title="Highlight recognized text"
+                            data-zh-label="高亮识别出的文字"
+                        >
                             <svg viewBox="0 0 24 24">
                                 <path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5" /></svg
-                            >文字层
+                            ><span data-zh="文字层">Highlight</span>
                         </button>
-                        <button id="expand" aria-label="放大查看图片" title="放大查看图片">
+                        <button
+                            id="expand"
+                            aria-label="Enlarge image"
+                            title="Enlarge image"
+                            data-zh-label="放大查看图片"
+                        >
                             <svg viewBox="0 0 24 24">
                                 <path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5" />
                             </svg>
                         </button>
                     </div>
-                    <div id="zoom" role="group" aria-label="图片缩放" hidden>
-                        <button id="zoom-out" aria-label="缩小">−</button>
-                        <button id="fit" title="适应窗口" aria-label="适应窗口">100%</button>
-                        <button id="zoom-in" aria-label="放大">+</button>
-                        <button id="close" title="退出大图 (Esc)">退出大图</button>
+                    <div
+                        id="zoom"
+                        role="group"
+                        aria-label="Image zoom"
+                        data-zh-label="图片缩放"
+                        hidden
+                    >
+                        <button id="zoom-out" aria-label="Zoom out" data-zh-label="缩小">−</button>
+                        <button
+                            id="fit"
+                            title="Fit to window"
+                            aria-label="Fit to window"
+                            data-zh-label="适应窗口"
+                        >
+                            100%
+                        </button>
+                        <button id="zoom-in" aria-label="Zoom in" data-zh-label="放大">+</button>
+                        <button
+                            id="close"
+                            title="Close (Esc)"
+                            data-zh-label="退出大图 (Esc)"
+                            data-zh="退出大图"
+                        >
+                            Close
+                        </button>
                     </div>
                     <div class="stage">
                         <img id="document" draggable="false" alt="" />
@@ -86,20 +142,26 @@
                             href="https://github.com/vergil-lai/print-bridge"
                             target="_blank"
                             rel="noopener"
-                            >了解 PrintBridge ↗</a
+                            data-zh="了解 PrintBridge ↗"
+                            >About PrintBridge ↗</a
                         >
-                        <button id="reset" hidden>恢复示例</button>
+                        <button id="reset" hidden data-zh="恢复示例">Reset example</button>
                     </div>
                 </div>
             </section>
             <section id="quickstart">
                 <div class="row">
-                    <h2>快速接入</h2>
-                    <a href="https://github.com/vergil-lai/img-text-selection#api">API 文档 ↗</a>
+                    <h2 data-zh="快速接入">Quick start</h2>
+                    <a
+                        id="api"
+                        href="https://github.com/vergil-lai/img-text-selection#api"
+                        data-zh="API 文档 ↗"
+                        >API docs ↗</a
+                    >
                 </div>
                 <div class="install">
                     <code>npm install img-text-selection</code
-                    ><button data-copy="install">复制命令</button>
+                    ><button data-copy="install" data-zh="复制命令">Copy command</button>
                 </div>
                 <div class="code">
                     <div class="row">
@@ -107,7 +169,7 @@
                             <button aria-pressed="true">TypeScript</button
                             ><button aria-pressed="false">Vue 3</button>
                         </div>
-                        <button data-copy="code">复制代码</button>
+                        <button data-copy="code" data-zh="复制代码">Copy code</button>
                     </div>
                     <pre><code></code></pre>
                 </div>

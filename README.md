@@ -2,79 +2,81 @@
 
 [![npm version](https://img.shields.io/npm/v/img-text-selection)](https://www.npmjs.com/package/img-text-selection)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![在线体验](https://img.shields.io/badge/Live-Demo-6246ec)](https://img-text-selection.pages.dev/)
+[![Live demo](https://img.shields.io/badge/Live-Demo-6246ec)](https://img-text-selection.pages.dev/)
 
-> 识别之后，直接选择 —— 让网页图片里的文字可拖选、可复制。
+**English** · [简体中文](./README_zh.md)
 
-img-text-selection 为页面中的 `<img>` 带来与普通文字一致的阅读体验：点击图片后，OCR 在浏览器本地完成，并生成与原图逐行对齐的文字层，之后就可以像选中普通网页文字一样拖选、双击选词、复制图片里的内容。识别全程在浏览器内运行，图片不会上传到任何服务器，无需自建或调用远程 OCR API。
+> Select and copy text directly from images on the web.
 
-## 特性
+`img-text-selection` adds a selectable text layer to an `<img>` element. Click an image to run OCR in your browser, then drag to select text, double-click a word, or copy a passage as you would on a web page. The library processes images locally without uploading them or calling an external OCR service.
 
-- **完全本地，隐私友好** — 识别在浏览器内的 Web Worker 中执行，图片与识别数据不出本地
-- **零配置开箱即用** — PP-OCRv6 Tiny 检测/识别模型、字符字典与 ONNX Runtime 运行时全部内置在 npm 包中，安装即用，无需额外下载或配置
-- **WebGPU 优先，WASM 自动回退** — 支持时启用 WebGPU 加速，否则回退到 WASM SIMD，主流现代浏览器均可运行
-- **原生选择体验** — 文字层逐行对齐原图（含倾斜文本行自动旋转），拖选、复制的行为与普通网页文字一致
-- **不阻塞主线程** — 推理流水线在模块 Worker 中运行，页面交互保持流畅
-- **结果缓存** — 按图片地址与原始尺寸复用识别结果，可设置缓存条数和有效期
-- **TypeScript 原生 / Vue 3 指令** — 提供完整类型定义；Vue 项目通过 `v-img-text-selection` 一行接入
+## Features
 
-## 工作原理
+- **Local processing.** Images and recognition results stay in the browser.
+- **Bundled OCR assets.** The npm package includes the PP-OCRv6 Tiny detection and recognition models, character dictionary, and ONNX Runtime files. No separate model setup is required.
+- **Hardware acceleration.** The runtime uses WebGPU when available and falls back to WebAssembly (WASM) SIMD.
+- **Native text selection.** Each line follows the position and angle of the text in the image, including tilted lines.
+- **Background recognition.** A Web Worker runs inference so the page stays responsive.
+- **Configurable caching.** Reuse results by image URL and intrinsic dimensions. Set the maximum number of entries and their lifetime.
+- **TypeScript and Vue 3 support.** The package ships with type definitions and a `v-img-text-selection` directive.
 
-- **`OcrSelectRuntime`** — 调度中心：管理 OCR Worker、模型会话与识别结果缓存，通过 `attach()` 将任意 `<img>` 纳入管理
-- **`OcrSelectBinding`** — 单张图片的生命周期：监听点击、驱动识别、渲染覆盖层并托管选择交互
-- **Worker 引擎** — 图片字节经 `postMessage` 零拷贝转入模块 Worker，检测 → 识别流水线在后台执行，主线程只负责渲染文字层
+## How it works
 
-## 安装
+- **`OcrSelectRuntime`** manages the OCR worker, model sessions, and result cache. Call `attach()` to bind an image.
+- **`OcrSelectBinding`** handles clicks, starts recognition, renders the text layer, and manages selection for one image.
+- **The worker** receives the image bytes through a zero-copy `postMessage` transfer. It detects and recognizes text in the background while the main thread renders the text layer.
+
+## Installation
 
 ```bash
 npm install img-text-selection
 ```
 
-## 快速开始
+## Quick start
 
-### 原生 TypeScript / JavaScript
+### Vanilla TypeScript or JavaScript
 
 ```ts
 import { createOcrSelect, type OcrSelectState } from 'img-text-selection';
 import 'img-text-selection/style.css';
 
 const runtime = createOcrSelect();
-const binding = runtime.attach('#document'); // 传 CSS 选择器或 HTMLImageElement 均可
+const binding = runtime.attach('#document'); // Accepts a CSS selector or an HTMLImageElement.
 
-// 订阅状态变化（立即收到当前状态）
+// The listener receives the current state immediately, then each subsequent change.
 const unsubscribe = binding.subscribe((state: OcrSelectState) => {
     switch (state.status) {
         case 'idle':
-            console.log('等待用户点击图片');
+            console.log('Waiting for an image click');
             break;
         case 'recognizing':
-            console.log('正在识别…');
+            console.log('Recognizing text…');
             break;
         case 'active':
-            console.log(`文字层就绪 · ${state.backend.toUpperCase()}`); // webgpu | wasm
+            console.log(`Text layer ready · ${state.backend.toUpperCase()}`); // webgpu | wasm
             break;
         case 'error':
-            console.error('识别失败', state.error);
+            console.error('Text recognition failed', state.error);
             break;
         case 'disposed':
-            console.log('绑定已释放');
+            console.log('Binding disposed');
             break;
     }
 });
 
-// 主动激活文字层；也可以什么都不做，等用户点击图片自动触发
+// Optional. Omit this call to wait for the user to click the image.
 await binding.activate();
 
-// 页面卸载时释放整个 runtime 及其所有绑定
+// Run these cleanup calls when the page or component unmounts.
 unsubscribe();
 await runtime.dispose();
 ```
 
-### Vue 3 指令
+### Vue 3 directive
 
-Vue 适配层由同一个包的 `./vue` 子路径提供；Vue 3.5+ 是 optional peer dependency，非 Vue 项目不需要安装它。
+Import the Vue adapter from `img-text-selection/vue`. Vue 3.5+ is an optional peer dependency. Only Vue projects need to install it.
 
-在应用入口注册插件（同一个 app 内的所有实例共享一个 runtime，app 卸载时自动释放）：
+Register the plugin in your app entry point. All directives in the app share one runtime, which the plugin disposes of when the app unmounts.
 
 ```ts
 import { createApp } from 'vue';
@@ -85,7 +87,7 @@ import App from './App.vue';
 createApp(App).use(createOcrSelectPlugin()).mount('#app');
 ```
 
-在组件中把指令放在原生 `<img>` 上：
+Apply the directive to a native `<img>` in your component.
 
 ```vue
 <script setup lang="ts">
@@ -94,10 +96,10 @@ import type { OcrSelectState } from 'img-text-selection/vue';
 
 const state = ref<OcrSelectState>({ status: 'idle' });
 const label = computed(() => {
-    if (state.value.status === 'recognizing') return '正在识别…';
-    if (state.value.status === 'active') return '可选择文字';
-    if (state.value.status === 'error') return '识别失败';
-    return '点击图片开始识别';
+    if (state.value.status === 'recognizing') return 'Recognizing text…';
+    if (state.value.status === 'active') return 'Ready to select text';
+    if (state.value.status === 'error') return 'Text recognition failed';
+    return 'Click the image to recognize text';
 });
 
 function onStateChange(next: OcrSelectState): void {
@@ -111,13 +113,13 @@ function onStateChange(next: OcrSelectState): void {
 </template>
 ```
 
-指令值可传入 `onStateChange` 与 `onError` 回调；指令只能用于最终挂载为原生 `<img>` 的元素。如需自定义 runtime，可使用 `createOcrSelectPlugin({ runtime })` 传入已有实例。
+The directive accepts `onStateChange` and `onError` callbacks. Its target must render as a native `<img>`. To reuse an existing runtime, pass it to `createOcrSelectPlugin({ runtime })`.
 
 ## API
 
 ### `createOcrSelect(options?: OcrSelectOptions): OcrSelectRuntime`
 
-创建使用内置 Worker OCR 引擎的运行时实例。每个 runtime 独立缓存识别结果，无参调用使用以下默认值。
+Creates a runtime with the built-in OCR worker. Each runtime has its own result cache. The following example shows the defaults.
 
 ```typescript
 const runtime = createOcrSelect({
@@ -128,13 +130,13 @@ const runtime = createOcrSelect({
 });
 ```
 
-- `maxEntries` 为缓存条数上限，取非负安全整数。写满后优先清理过期结果，仍满时淘汰最久未使用的结果（LRU）。
-- `ttl` 为有效期，单位为毫秒，从识别结果写入时算起，命中不会续期。读取过期结果时会将其删除并重新识别，空闲时不启动定时器。
-- 两项均可单独设置，任一项设为 `0` 即关闭结果缓存。
+- `maxEntries` sets the maximum entry count and must be a nonnegative safe integer. When the cache fills up, the runtime removes expired entries first, then evicts the least recently used entry if necessary.
+- `ttl` sets the lifetime in milliseconds from the time the result enters the cache. Cache hits do not extend it. Reading an expired entry removes it and triggers recognition again. No timer runs while the cache is idle.
+- You can set either option independently. Set either to `0` to disable result caching.
 
-#### 直接使用 jsDelivr
+#### Load assets from jsDelivr
 
-默认从应用加载包内资源。要从 [jsDelivr 的 npm CDN](https://github.com/jsdelivr/jsdelivr#publishing-packages) 加载，可传入随包导出的 `JSDELIVR_ASSET_BASE_URL`，无需自行上传文件。
+By default, your app serves the bundled assets. To use [the jsDelivr npm CDN](https://github.com/jsdelivr/jsdelivr#publishing-packages) without uploading the files yourself, pass the exported `JSDELIVR_ASSET_BASE_URL` constant.
 
 ```ts
 import { createOcrSelect, JSDELIVR_ASSET_BASE_URL } from 'img-text-selection';
@@ -144,13 +146,13 @@ const runtime = createOcrSelect({
 });
 ```
 
-该地址固定到当前安装的包版本，升级时自动更新。首次识别需要能访问 `cdn.jsdelivr.net`。只有模型、字典、WASM 和配套的 `.mjs` 从 CDN 加载，Worker 脚本仍随应用加载，图片不会发送到 CDN。
+The URL tracks the installed package version and changes when you upgrade. The first recognition requires access to `cdn.jsdelivr.net`. The CDN serves only the models, dictionary, WASM binary, and matching `.mjs` module. Your app still serves the worker script, and the library never sends images to the CDN.
 
-`assetBaseUrl` 和 `JSDELIVR_ASSET_BASE_URL` 从 `0.1.2` 开始提供。
+`assetBaseUrl` and `JSDELIVR_ASSET_BASE_URL` are available from version `0.1.2`.
 
-#### 自定义 CDN 或静态资源目录
+#### Use a custom CDN or static directory
 
-可选参数 `assetBaseUrl` 指向包含 `tiny/` 和 `ort/` 的目录。将当前安装版本的 `node_modules/img-text-selection/dist/assets/ocr-select/` 下的内容原样上传到该目录，保留子目录和文件名。
+Set `assetBaseUrl` to a directory containing `tiny/` and `ort/`. Copy the contents of `node_modules/img-text-selection/dist/assets/ocr-select/` from your installed version into that directory. Preserve all file names and subdirectories.
 
 ```ts
 const runtime = createOcrSelect({
@@ -158,67 +160,69 @@ const runtime = createOcrSelect({
 });
 ```
 
-也可以传入站内路径（如 `/ocr/`）或相对于页面基准地址的路径。末尾的斜杠可省略。省略此参数时使用包内资源。Vue 项目可用 `createOcrSelectPlugin({ runtime })` 传入配置好的实例。
+You can also use a root-relative path such as `/ocr/` or a path relative to the page’s base URL. The trailing slash is optional. Omit `assetBaseUrl` to use the bundled assets. In Vue, pass the configured runtime to `createOcrSelectPlugin({ runtime })`.
 
-- 请使用可信的资源地址。跨域部署时需允许应用来源访问这 5 个文件（CORS），并为 `.mjs` 和 `.wasm` 分别设置 `text/javascript` 和 `application/wasm`。
-- 建议使用带版本号的目录并启用长期 HTTP 缓存。升级时同步更新资源与路径，确保 [ONNX Runtime 的脚本和 WASM 来自同一次构建](https://onnxruntime.ai/docs/tutorials/web/env-flags-and-session-options.html#envwasmwasmpaths)。
+- Use a trusted asset host. For cross-origin hosting, allow your app’s origin to fetch all five files via CORS. Serve `.mjs` as `text/javascript` and `.wasm` as `application/wasm`.
+- Use a versioned directory with long-lived HTTP caching. When upgrading, update both the files and the URL so that the [ONNX Runtime script and WASM binary come from the same build](https://onnxruntime.ai/docs/tutorials/web/env-flags-and-session-options.html#envwasmwasmpaths).
 
 ### `OcrSelectRuntime`
 
-| 成员                                                           | 说明                                                                                                  |
-| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `attach(target: HTMLImageElement \| string): OcrSelectBinding` | 绑定一张图片；目标可传元素或任意 CSS 选择器（匹配首个 `<img>`），可绑定多张，同一时刻仅一张处于激活态 |
-| `dispose(): Promise<void>`                                     | 释放所有绑定、清空结果缓存并终止 Worker                                                               |
+| Member                                                         | Description                                                                                                                                  |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `attach(target: HTMLImageElement \| string): OcrSelectBinding` | Bind an image element or a CSS selector whose first match is an `<img>`. You can bind multiple images, but only one can be active at a time. |
+| `dispose(): Promise<void>`                                     | Release all bindings, clear the cache, and terminate the worker.                                                                             |
 
 ### `OcrSelectBinding`
 
-从当前文档移除图片或其父容器时，runtime 会在 `MutationObserver` 回调中自动调用 `binding.dispose()`，其他绑定仍可复用缓存。同一轮 DOM 更新中移到其他位置的图片会保留绑定。已释放的图片再次插入时，需要重新调用 `runtime.attach()`。
+When you remove an image or its parent from the document, the runtime calls `binding.dispose()` in a `MutationObserver` callback. Other bindings can still use cached results. Moving an image within the same DOM update preserves its binding. If you reinsert an image after disposal, call `runtime.attach()` again.
 
-如需立即解绑，或图片从未插入文档，仍可手动调用 `binding.dispose()`。
+Call `binding.dispose()` explicitly to unbind immediately or to release an image that was never inserted into the document.
 
-| 成员                              | 说明                                             |
-| --------------------------------- | ------------------------------------------------ |
-| `state: OcrSelectState`           | 当前状态（只读）                                 |
-| `activate(): Promise<void>`       | 激活文字层；命中缓存时直接呈现，跳过识别         |
-| `deactivate(): void`              | 收起文字层并回到 `idle`                          |
-| `subscribe(listener): () => void` | 订阅状态变化并立即收到当前状态，返回取消订阅函数 |
-| `dispose(): void`                 | 解绑图片并清理该绑定的全部资源                   |
+| Member                            | Description                                                                                        |
+| --------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `state: OcrSelectState`           | Current state (read-only).                                                                         |
+| `activate(): Promise<void>`       | Show the text layer. A cache hit skips recognition.                                                |
+| `deactivate(): void`              | Hide the text layer and return to `idle`.                                                          |
+| `subscribe(listener): () => void` | Receive the current state immediately and all subsequent changes. Returns an unsubscribe function. |
+| `dispose(): void`                 | Unbind the image and release resources owned by the binding.                                       |
 
 ### `OcrSelectState`
 
-| 状态          | 附加字段                      | 说明                             |
-| ------------- | ----------------------------- | -------------------------------- |
-| `idle`        | —                             | 初始态，等待用户点击图片         |
-| `recognizing` | —                             | Worker 正在执行 OCR              |
-| `active`      | `backend: 'webgpu' \| 'wasm'` | 文字层就绪，可拖选、复制         |
-| `error`       | `error: unknown`              | 识别失败，覆盖层提供「重试」按钮 |
-| `disposed`    | —                             | 绑定已释放                       |
+| State         | Additional fields             | Description                                            |
+| ------------- | ----------------------------- | ------------------------------------------------------ |
+| `idle`        | —                             | Waiting for a click or a call to `activate()`.         |
+| `recognizing` | —                             | The worker is running OCR.                             |
+| `active`      | `backend: 'webgpu' \| 'wasm'` | The text layer is ready for selection and copying.     |
+| `error`       | `error: unknown`              | Recognition failed. The overlay offers a retry button. |
+| `disposed`    | —                             | The binding has released its resources.                |
 
-### 交互行为
+### Interaction
 
-- 点击已绑定的图片即自动识别并激活文字层；按 `Esc` 或激活其他图片会收起当前文字层
-- 识别结果按图片地址与原始尺寸缓存；图片 `src` 变化后自动失效，下次激活重新识别
-- 识别失败时在图片上展示错误面板与重试按钮，无需刷新页面
+- Click a bound image to recognize text and display the text layer. Press `Esc` or activate another image to dismiss it.
+- The cache key combines the image URL and intrinsic dimensions. Changing `src` invalidates the current result. The next activation looks up the new image and runs OCR on a cache miss.
+- If recognition fails, retry from the overlay without reloading the page.
 
-## 运行 Demo
+## Run the demo
 
-[打开在线 Demo](https://img-text-selection.pages.dev/) 即可体验，也可以拖入本地图片或直接粘贴截图。示例截图来自 [PrintBridge](https://github.com/vergil-lai/print-bridge)，体验页源码位于 [playground](./playground)。
+[Open the live demo](https://img-text-selection.pages.dev/) to try the [PrintBridge](https://github.com/vergil-lai/print-bridge) screenshots, drop in an image, or paste a screenshot. The source is in [playground](./playground).
 
 ```bash
 pnpm install
 pnpm build
-cd playground   # 最小接入示例可改为 demo/typescript 或 demo/vue
+cd playground   # For a minimal example, use demo/typescript or demo/vue instead.
 pnpm install
 pnpm dev
 ```
 
-打开终端输出的本地地址，Playground 会自动识别图片。拖选文字后可用系统快捷键复制。单击图片进入大图，使用加减按钮缩放，按 Esc 返回。两个最小接入示例仍需点击图片启动 OCR。
+Open the local URL printed in the terminal. The playground recognizes images automatically. Drag to select text and copy it with your usual keyboard shortcut. Click an image to enlarge it, use the plus and minus buttons to zoom, and press `Esc` to return. Both minimal examples start OCR on click.
 
-## 注意事项
+The playground uses Simplified Chinese when the browser’s preferred language is Chinese and English otherwise.
 
-- **构建工具** — 运行时资源通过 `new URL(..., import.meta.url)` 引用，Vite / Webpack 5+ 会在构建时自动拷贝，请确保产物完整保留包内静态资源
-- **跨域图片** — 识别前会 `fetch` 图片原始字节，跨域图片需返回正确的 CORS 响应头（或使用同源图片）
-- **首次加载** — 首次激活时按需加载模型（约 6 MB）与 ONNX Runtime WASM（约 23 MB），后续能否复用取决于 HTTP 缓存策略。可用 `assetBaseUrl` 指定 CDN，文件大小不变
+## Integration notes
+
+- **Bundlers.** The runtime references assets with `new URL(..., import.meta.url)`. Vite and Webpack 5+ copy these files during the build. Check that your deployment includes all of them.
+- **Cross-origin images.** The worker engine uses `fetch` to read the original image bytes. Serve images from the same origin or configure the image server to return the appropriate CORS headers.
+- **First load.** The first activation loads the models (about 6 MB) and ONNX Runtime WASM (about 23 MB) on demand. HTTP caching determines whether later visits reuse them. The files have the same size when served from a custom `assetBaseUrl`.
 
 ## License
 
