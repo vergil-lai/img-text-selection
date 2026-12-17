@@ -202,6 +202,27 @@ const runtime = createOcrSelect({
 | `attach(target: HTMLImageElement \| string): OcrSelectBinding` | 绑定一张图片；目标可传元素或任意 CSS 选择器（匹配首个 `<img>`），可绑定多张，同一时刻仅一张处于激活态 |
 | `dispose(): Promise<void>`                                     | 释放所有绑定、清空结果缓存并终止 Worker                                                               |
 
+#### 读取整图、全文和表格
+
+```ts
+const content = await runtime.getContent('#document', true); // 读取整图并复制文字和表格
+const text = await runtime.getText('#document'); // string
+const tables = await runtime.getTables('#document'); // string[][][]
+const firstTable = tables[0]; // 第一张表的二维数组
+```
+
+这三个方法都接受图片元素或 CSS 选择器，无需绑定或激活图片。读取与激活共享识别任务和缓存。识别失败时 Promise 会拒绝。
+
+第二个参数 `copyToClipboard` 默认为 `false`。传入 `true` 时，复制成功后仍返回原格式的数据。如果浏览器不支持写入表格格式，则复制制表符分隔的纯文本。剪贴板不可用或写入失败时，Promise 会拒绝。
+
+- `getContent()` 按从上到下的顺序返回 `(string | string[][])[]`。标题、说明等表外文字按行返回，每张表是一个二维数组。复制时表内文字只输出一次，行列和空单元格保留。并排的表格按位置依次排列。
+- `getText()` 按 OCR 返回的顺序用换行符连接所有文字框，包含表格内的文字。
+- `getTables()` 仅返回表格，按 `tables[表序号][行][列]` 访问。空单元格为 `''`，同一格的多个文字框以空格连接。复制时多张表之间留一空行。识别出文字但没有表格时返回 `[]`，不会覆盖剪贴板。
+
+激活后，在表格内单击选中一格，拖动选择矩形区域。按 Ctrl+C 或 ⌘C 复制，粘贴到 Excel 等电子表格中即可保留行列和空格子。剪贴板同时提供 HTML 表格和制表符分隔的纯文本。表格外仍可按字符选择文字。
+
+目前支持至少两行两列、带可见横竖边框的正向规则表格。无框、倾斜或含合并单元格的表格可能漏检或错列。
+
 ### `OcrSelectBinding`
 
 从当前文档移除图片或其父容器时，runtime 会在 `MutationObserver` 回调中自动调用 `binding.dispose()`，其他绑定仍可复用缓存。同一轮 DOM 更新中移到其他位置的图片会保留绑定。已释放的图片再次插入时，需要重新调用 `runtime.attach()`。
@@ -234,7 +255,7 @@ const runtime = createOcrSelect({
 
 ## 运行 Demo
 
-[打开在线 Demo](https://img-text-selection.pages.dev/) 即可体验，也可以拖入本地图片或直接粘贴截图。示例截图来自 [PrintBridge](https://github.com/vergil-lai/print-bridge)，体验页源码位于 [playground](./playground)。
+[打开在线 Demo](https://img-text-selection.pages.dev/) 即可体验，也可以拖入本地图片或直接粘贴截图。体验页源码位于 [playground](./playground)，示例包括使用虚构数据的销售单和 [PrintBridge](https://github.com/vergil-lai/print-bridge) 截图。
 
 ```bash
 pnpm install
@@ -244,7 +265,9 @@ pnpm install
 pnpm dev
 ```
 
-打开终端输出的本地地址，Playground 会自动识别图片。拖选文字后可用系统快捷键复制。单击图片进入大图，使用加减按钮缩放，按 Esc 返回。两个最小接入示例仍需点击图片启动 OCR。 浏览器首选语言为中文时，体验页显示简体中文，其他语言默认显示英文。
+打开终端输出的本地地址，Playground 会自动识别销售单。拖选文字或单元格后可用系统快捷键复制。点击「获取文字」或「获取表格」会复制结果并用 `console.log` 输出到浏览器控制台。「预览与复制」可以查看整图、表格或纯文本，并测试粘贴。点击放大按钮进入大图，使用加减按钮缩放，按 Esc 返回。两个最小接入示例仍需点击图片启动 OCR。
+
+浏览器首选语言为中文时，体验页默认显示简体中文，其他语言默认显示英文。点击顶栏的 **EN** 或 **中文** 可切换语言，当前浏览器会记住你的选择。
 
 ## 注意事项
 

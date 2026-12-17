@@ -1,5 +1,9 @@
+import { formatTable, writeClipboard } from './clipboard';
 import { calculateImageContentRect } from './image-geometry';
 import { SelectionGesture } from './selection-gesture';
+import { contentBlocks } from './table';
+import type { OcrTable } from './table';
+import { TableSelection } from './table-selection';
 import { SelectableTextLayer } from './text-layer';
 import type { OcrTextLine } from './text-layer';
 
@@ -21,6 +25,7 @@ export interface OcrResult {
     height: number;
     backend: OcrBackend;
     lines: OcrLine[];
+    tables?: OcrTable[];
 }
 
 export interface OcrEngine {
@@ -173,6 +178,7 @@ export class OcrSelectBinding {
     #subscribers = new Set<(state: OcrSelectState) => void>();
     #host: HTMLDivElement | undefined;
     #textLayer: SelectableTextLayer | undefined;
+    #tableSelection: TableSelection | undefined;
     #result: OcrResult | undefined;
     #resizeObserver: ResizeObserver | undefined;
     readonly #gesture = new SelectionGesture(4);
@@ -226,7 +232,6 @@ export class OcrSelectBinding {
             ) {
                 return;
             }
-            this.runtime.cache(identity, result);
             this.#showResult(result);
         } catch (error) {
             if (this.#disposed || generation !== this.#generation) return;
@@ -267,6 +272,13 @@ export class OcrSelectBinding {
         this.#removeHost();
         this.#host = createHost(this.image);
         this.#textLayer = addTextLayer(this.#host, this.image, result);
+        if (result.tables?.length) {
+            this.#tableSelection = new TableSelection(
+                this.#textLayer.element,
+                result,
+                result.tables,
+            );
+        }
         this.#result = result;
         this.#attachPositionEvents();
         this.#attachSelectionEvents();
@@ -286,6 +298,7 @@ export class OcrSelectBinding {
         this.#host?.remove();
         this.#host = undefined;
         this.#textLayer = undefined;
+        this.#tableSelection = undefined;
         this.#result = undefined;
     }
 
@@ -327,10 +340,15 @@ export class OcrSelectBinding {
     }
 
     readonly #handlePointerDown = (event: PointerEvent): void => {
+        if (this.#tableSelection?.start(event)) return;
         this.#gesture.pointerDown({ x: event.clientX, y: event.clientY });
     };
 
     readonly #handlePointerUp = (event: PointerEvent): void => {
+        if (this.#tableSelection?.selected) {
+            this.#tableSelection.finish(event);
+            return;
+        }
         const selection = getSelection();
         const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : undefined;
         const hasLayerSelection =
@@ -342,10 +360,16 @@ export class OcrSelectBinding {
     };
 
     readonly #handleLayerClick = (event: MouseEvent): void => {
-        if (this.#gesture.consumeClickSuppression()) event.stopPropagation();
+        if (this.#tableSelection?.selected || this.#gesture.consumeClickSuppression())
+            event.stopPropagation();
     };
 
     readonly #handleCopy = (event: ClipboardEvent): void => {
+        if (this.#tableSelection?.selected && event.clipboardData) {
+            event.preventDefault();
+            this.#tableSelection.copy(event.clipboardData);
+            return;
+        }
         const selection = getSelection();
         if (!selection || selection.isCollapsed || selection.rangeCount === 0) return;
         const text = this.#textLayer?.textForRange(selection.getRangeAt(0));
@@ -396,6 +420,7 @@ export class OcrSelectRuntime {
     readonly #bindings = new Map<HTMLImageElement, Set<OcrSelectBinding>>();
     #removalObserver: MutationObserver | undefined;
     readonly #cache = new Map<string, { result: OcrResult; expiresAt: number }>();
+    readonly #pending = new Map<string, Promise<OcrResult>>();
     readonly #maxEntries: number;
     readonly #ttl: number;
     #active: OcrSelectBinding | undefined;
@@ -484,9 +509,62 @@ export class OcrSelectRuntime {
         this.#cache.set(identity, { result, expiresAt: now + this.#ttl });
     }
 
-    /** 委托共享引擎识别图片。 */
-    recognize(image: HTMLImageElement): Promise<OcrResult> {
-        return this.#engine.recognize(image);
+    /** 获取所有 OCR 文本行，无需激活选择层。 */
+    async getText(target: OcrSelectTarget, copyToClipboard = false): Promise<string> {
+        const { lines } = await this.recognize(resolveImage(target));
+        const text = lines.map((line) => line.text).join('\n');
+        if (copyToClipboard) await writeClipboard({ text });
+        return text;
+    }
+
+    /** 按位置读取整图的文字行和表格，复制时保留表格行列。 */
+    async getContent(
+        target: OcrSelectTarget,
+        copyToClipboard = false,
+    ): Promise<(string | string[][])[]> {
+        const { lines, tables = [] } = await this.recognize(resolveImage(target));
+        const blocks = contentBlocks(lines, tables);
+        if (copyToClipboard && blocks.length) {
+            if (tables.length) {
+                const rows = blocks.flatMap((block) =>
+                    typeof block === 'string' ? [[block]] : block,
+                );
+                await writeClipboard(formatTable(rows));
+            } else {
+                await writeClipboard({ text: blocks.join('\n') });
+            }
+        }
+        return blocks;
+    }
+
+    /** 获取每张表格的行列数据，空单元格保留为空字符串。 */
+    async getTables(target: OcrSelectTarget, copyToClipboard = false): Promise<string[][][]> {
+        const { tables } = await this.recognize(resolveImage(target));
+        const result = tables?.map((table) => table.cells.map((row) => row.slice())) ?? [];
+        if (copyToClipboard && result.length) {
+            const rows = result.flatMap((table, index) => (index ? [[''], ...table] : table));
+            await writeClipboard(formatTable(rows));
+        }
+        return result;
+    }
+
+    /** 相同图片的读取和激活共用一次识别。 */
+    async recognize(image: HTMLImageElement): Promise<OcrResult> {
+        if (this.#disposed) throw new Error('OCR runtime has been disposed');
+        const identity = identityOf(image);
+        const cached = this.cached(identity);
+        if (cached) return cached;
+        const pending = this.#pending.get(identity);
+        if (pending) return pending;
+        const request = this.#engine.recognize(image);
+        this.#pending.set(identity, request);
+        try {
+            const result = await request;
+            this.cache(identity, result);
+            return result;
+        } finally {
+            this.#pending.delete(identity);
+        }
     }
 
     /** 移除已销毁的图片绑定及其激活引用。 */
@@ -504,6 +582,7 @@ export class OcrSelectRuntime {
         this.#disposed = true;
         for (const image of this.#bindings.keys()) this.#disposeImage(image);
         this.#cache.clear();
+        this.#pending.clear();
         await this.#engine.dispose();
     }
 }

@@ -1,5 +1,6 @@
 import * as ort from 'onnxruntime-web/webgpu';
 import { runOcrPipeline } from './ocr/pipeline';
+import { detectTables } from './table';
 import type { PipelineSession } from './ocr/pipeline';
 import type { TensorInput } from './ocr/preprocess';
 import type { OcrBackend, OcrResult } from './runtime';
@@ -130,6 +131,7 @@ async function execute(request: OcrWorkerRequest, forceWasm = false): Promise<Oc
         height: image.height,
         backend: pair.backend,
         lines,
+        tables: detectTables(image, lines),
     };
 }
 

@@ -29,6 +29,14 @@
                     <a href="https://www.npmjs.com/package/img-text-selection">npm</a>
                     <a href="https://github.com/vergil-lai/img-text-selection">GitHub ↗</a>
                     <button
+                        id="language"
+                        title="Switch to Chinese"
+                        data-zh-label="切换到英文"
+                        data-zh="EN"
+                    >
+                        中文
+                    </button>
+                    <button
                         id="theme"
                         aria-label="Toggle dark mode"
                         title="Toggle dark mode"
@@ -49,11 +57,24 @@
                         ><br /><span data-zh="图片里的文字"> in images</span>
                     </h1>
                     <p
-                        data-zh="图片会自动识别。直接在原图上拖选、复制文字，也可以点击图片放大查看。"
+                        data-zh="图片会自动识别。直接在原图上拖选文字或单元格，复制到 Excel 时保留表格行列。"
                     >
-                        Text is detected automatically. Drag to select and copy it, or click the
-                        image to zoom in.
+                        Drag to select text or cells directly on the image. Paste into Excel to keep
+                        the rows and columns.
                     </p>
+                    <div class="model-picker">
+                        <span id="model-label" data-zh="识别模型">OCR model</span>
+                        <div id="models" role="radiogroup" aria-labelledby="model-label">
+                            <label>
+                                <input type="radio" name="model" value="tiny" checked />
+                                <span>PP-OCRv6 Tiny</span>
+                            </label>
+                            <label>
+                                <input type="radio" name="model" value="small" />
+                                <span>PP-OCRv6 Small</span>
+                            </label>
+                        </div>
+                    </div>
                     <button class="primary" id="choose">
                         <svg viewBox="0 0 24 24">
                             <path
@@ -106,6 +127,9 @@
                             </svg>
                         </button>
                     </div>
+                    <p id="table-hint" data-zh="可以鼠标拖动选择表格数据" hidden>
+                        Click and drag to select table data.
+                    </p>
                     <div
                         id="zoom"
                         role="group"
@@ -136,6 +160,7 @@
                         <img id="document" draggable="false" alt="" />
                     </div>
                     <div class="row info">
+                        <span id="feedback" role="status"></span>
                         <span id="status" role="status"></span>
                         <a
                             id="source"
@@ -146,6 +171,42 @@
                             >About PrintBridge ↗</a
                         >
                         <button id="reset" hidden data-zh="恢复示例">Reset example</button>
+                        <div class="row" id="actions">
+                            <button id="get-text" disabled data-zh="获取文字">Get text</button>
+                            <button id="get-tables" disabled data-zh="获取表格">Get tables</button>
+                            <button id="preview" aria-expanded="false" aria-controls="results">
+                                <span data-zh="预览与复制">Preview &amp; copy</span>
+                                <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
+                            </button>
+                        </div>
+                    </div>
+                    <div id="results" hidden>
+                        <div class="row toolbar">
+                            <div
+                                id="formats"
+                                role="group"
+                                aria-label="Copy format"
+                                data-zh-label="复制格式"
+                            >
+                                <button data-mode="getContent" aria-pressed="true" data-zh="整图">
+                                    All
+                                </button>
+                                <button data-mode="getTables" aria-pressed="false" data-zh="仅表格">
+                                    Tables
+                                </button>
+                                <button data-mode="getText" aria-pressed="false" data-zh="纯文本">
+                                    Plain text
+                                </button>
+                            </div>
+                            <button id="copy-result" disabled></button>
+                        </div>
+                        <div id="result"></div>
+                        <div class="row info">
+                            <code id="method"></code>
+                            <span id="notice" role="status"></span>
+                        </div>
+                        <label for="check" data-zh="粘贴测试">Test paste</label>
+                        <textarea id="check" rows="2"></textarea>
                     </div>
                 </div>
             </section>

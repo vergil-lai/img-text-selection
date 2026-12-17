@@ -15,6 +15,7 @@ export function createOcrSelect(options: OcrSelectOptions = {}): OcrSelectRuntim
 }
 
 export { OcrSelectBinding, OcrSelectRuntime } from './runtime';
+export type { OcrTable } from './table';
 export type {
     OcrBackend,
     OcrLine,

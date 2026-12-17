@@ -202,6 +202,27 @@ You can also use a root-relative path such as `/ocr/` or a path relative to the 
 | `attach(target: HTMLImageElement \| string): OcrSelectBinding` | Bind an image element or a CSS selector whose first match is an `<img>`. You can bind multiple images, but only one can be active at a time. |
 | `dispose(): Promise<void>`                                     | Release all bindings, clear the cache, and terminate the worker.                                                                             |
 
+#### Read the whole image, plain text or tables
+
+```ts
+const content = await runtime.getContent('#document', true); // Read and copy text and tables together
+const text = await runtime.getText('#document'); // string
+const tables = await runtime.getTables('#document'); // string[][][]
+const firstTable = tables[0]; // A two-dimensional array for the first table
+```
+
+All three methods accept an image element or a CSS selector. They share in-flight recognition and cached results with activation, without requiring a binding or showing an overlay. Recognition errors reject the promise.
+
+The optional second argument `copyToClipboard` defaults to `false`. Pass `true` to copy the result while keeping the same return type. Browsers without rich clipboard support receive tab-separated plain text. If the clipboard is unavailable or a write fails, the promise rejects.
+
+- `getContent()` returns `(string | string[][])[]` in top-to-bottom order. Each item is a line of text outside the tables or a complete table. Copying preserves rows, columns and empty cells without repeating cell text. Side-by-side tables appear in sequence.
+- `getText()` joins all OCR text boxes with newlines in recognition order, including text inside tables.
+- `getTables()` returns only tables as `tables[tableIndex][row][column]`. Empty cells contain `''`. Text boxes in the same cell are joined with spaces. Copied tables are separated by a blank row. If text is found but no table is detected, the result is `[]` and the clipboard stays unchanged.
+
+Once activated, click a cell or drag across a rectangle of cells. Press Ctrl+C or ⌘C to copy an HTML table and tab-separated plain text. Paste into a spreadsheet to keep rows, columns and empty cells. Outside tables, drag to select individual characters as usual.
+
+Detection targets upright grids with visible borders, at least two rows and two columns. Borderless, skewed or merged cells may cause missed tables or incorrect columns.
+
 ### `OcrSelectBinding`
 
 When you remove an image or its parent from the document, the runtime calls `binding.dispose()` in a `MutationObserver` callback. Other bindings can still use cached results. Moving an image within the same DOM update preserves its binding. If you reinsert an image after disposal, call `runtime.attach()` again.
@@ -244,9 +265,9 @@ pnpm install
 pnpm dev
 ```
 
-Open the local URL printed in the terminal. The playground recognizes images automatically. Drag to select text and copy it with your usual keyboard shortcut. Click an image to enlarge it, use the plus and minus buttons to zoom, and press `Esc` to return. Both minimal examples start OCR on click.
+Open the local URL printed in the terminal. The playground automatically recognizes a sample sales slip with fictional data. Drag to select text or cells and copy with your usual keyboard shortcut. **Get text** and **Get tables** copy the results and log them to the browser console. Open **Preview & copy** to inspect the whole image, tables or plain text and test pasting. Use the expand button to enlarge the image, the plus and minus buttons to zoom, and `Esc` to return. Both minimal examples start OCR on click.
 
-The playground uses Simplified Chinese when the browser’s preferred language is Chinese and English otherwise.
+The playground starts in Simplified Chinese if your browser prefers Chinese, or in English otherwise. Use the **EN** or **中文** button in the header to switch languages. The playground remembers your choice in this browser.
 
 ## Integration notes
 

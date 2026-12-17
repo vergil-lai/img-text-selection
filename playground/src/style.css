@@ -40,6 +40,7 @@ nav,
 button,
 .privacy,
 #samples,
+#formats,
 #languages,
 .install {
     display: flex;
@@ -101,9 +102,16 @@ nav {
     font-weight: 500;
     font-size: 14px;
 }
+#language,
 #theme {
     border: 1px solid var(--line);
     padding: 8px;
+}
+#language {
+    height: 36px;
+    min-width: 46px;
+    justify-content: center;
+    font-weight: 600;
 }
 .hero {
     display: grid;
@@ -153,6 +161,52 @@ mark::after {
     max-width: 21em;
     line-height: 1.9;
     margin: 22px 0 32px;
+}
+.model-picker,
+#models {
+    display: flex;
+    align-items: center;
+}
+.model-picker {
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 20px;
+    color: var(--muted);
+    font-size: 14px;
+}
+#models {
+    padding: 3px;
+    background: var(--canvas);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+}
+#models label {
+    position: relative;
+}
+#models input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+#models span {
+    display: block;
+    white-space: nowrap;
+    padding: 5px 8px;
+    text-align: center;
+    font-weight: 600;
+    border-radius: 7px;
+}
+#models input:checked + span {
+    background: var(--paper);
+    box-shadow: 0 1px 4px #21186624;
+    color: var(--accent);
+}
+#models input:focus-visible + span {
+    outline: 2px solid var(--accent);
 }
 .primary {
     background: #6246ec;
@@ -213,12 +267,19 @@ kbd {
     font-size: 14px;
 }
 #samples,
+#formats,
 #languages {
     gap: 3px;
     font-weight: 550;
 }
 #samples {
     margin-right: auto;
+    flex-wrap: wrap;
+}
+#table-hint {
+    margin: 0 16px 10px;
+    color: var(--muted);
+    font-size: 13px;
 }
 .stage {
     display: grid;
@@ -242,7 +303,7 @@ kbd {
 body:not(.viewing) .ocr-select-text-layer {
     cursor: zoom-in;
 }
-.viewing :is(header, .intro, .toolbar, .info, #quickstart) {
+.viewing :is(header, .intro, .toolbar, #table-hint, .info, #results, #quickstart) {
     display: none;
 }
 .viewing .hero {
@@ -317,6 +378,77 @@ body:not(.viewing) .ocr-select-text-layer {
 #status[data-state='active']::before {
     background: #12a27e;
 }
+#feedback:empty,
+#feedback:not(:empty) + #status {
+    display: none;
+}
+#actions {
+    margin-left: auto;
+    gap: 3px;
+    flex-wrap: wrap;
+}
+#actions button:not(:disabled),
+#feedback {
+    color: var(--accent);
+}
+#preview {
+    background: var(--tint);
+    font-weight: 600;
+}
+#preview[aria-expanded='true'] svg {
+    transform: rotate(180deg);
+}
+#results {
+    border-top: 1px solid var(--line);
+    font-size: 14px;
+}
+#copy-result {
+    color: var(--paper);
+    background: var(--accent);
+}
+#actions button:disabled,
+#copy-result:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+#result {
+    padding: 14px 16px;
+    background: var(--canvas);
+    overflow: auto;
+    max-height: 320px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+#result table {
+    margin: 10px 0;
+    min-width: 100%;
+    border-collapse: collapse;
+    background: var(--paper);
+    font-variant-numeric: tabular-nums;
+}
+#result td {
+    border: 1px solid var(--line);
+    padding: 6px 10px;
+    white-space: nowrap;
+}
+#result tr:first-child {
+    background: var(--tint);
+    font-weight: 600;
+}
+#results label {
+    margin-left: 16px;
+}
+#check {
+    display: block;
+    margin: 6px 16px 16px;
+    width: calc(100% - 32px);
+    padding: 10px;
+    background: var(--paper);
+    color: inherit;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    resize: vertical;
+}
 #source,
 #reset,
 #quickstart a {
@@ -390,6 +522,10 @@ code {
         font-size: 15px;
         max-width: 30em;
     }
+    .model-picker {
+        justify-content: center;
+        margin-bottom: 14px;
+    }
     .primary {
         margin: auto;
         font-size: 14px;
@@ -406,6 +542,11 @@ code {
         max-height: 65vh;
     }
 }
+@media (max-width: 760px) {
+    nav {
+        gap: 12px;
+    }
+}
 @media (max-width: 600px) {
     header .wrap {
         min-height: 60px;
@@ -419,7 +560,7 @@ code {
         height: 26px;
     }
     nav {
-        gap: 10px;
+        gap: 6px;
         font-size: 12px;
     }
     nav a:nth-child(-n + 2),
@@ -450,5 +591,10 @@ code {
     pre {
         padding: 14px;
         font-size: 12px;
+    }
+}
+@media (max-width: 365px) {
+    nav a {
+        display: none;
     }
 }

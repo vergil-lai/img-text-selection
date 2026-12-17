@@ -3,8 +3,8 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "dev": "vite",
-        "build": "tsc --noEmit && vite build",
+        "dev": "node prepare-models.mjs && vite",
+        "build": "tsc --noEmit && node prepare-models.mjs && vite build",
         "preview": "vite preview"
     },
     "dependencies": {

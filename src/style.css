@@ -62,3 +62,18 @@
     fill: transparent;
     background: var(--ocr-select-selection-color, rgb(37 99 235 / 35%));
 }
+
+.ocr-select-table {
+    fill: transparent;
+    cursor: cell;
+    touch-action: none;
+    user-select: none;
+}
+
+.ocr-select-cells {
+    fill: var(--ocr-select-selection-color, rgb(37 99 235 / 35%));
+    stroke: #2563eb;
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
+}
