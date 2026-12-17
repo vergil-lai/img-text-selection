@@ -1,21 +1,12 @@
-import { describe, expect, test } from 'vitest';
-import { createOcrSelect, OcrSelectRuntime } from '../src/index';
-
-function invalidConfigurationCalls(): void {
-    // @ts-expect-error The built-in Tiny runtime does not accept a different model.
-    createOcrSelect({ model: 'tiny' });
-
-    const runtime = createOcrSelect();
-    const image = document.createElement('img');
-    // @ts-expect-error A binding cannot select a different model.
-    runtime.attach(image, { model: 'tiny' });
-}
+import { describe, expect, expectTypeOf, test } from 'vitest';
+import { createOcrSelect, OcrSelectRuntime, type OcrSelectTarget } from '../src/index';
 
 describe('createOcrSelect', () => {
     test('creates a runtime without external asset configuration', async () => {
         const runtime = createOcrSelect();
 
         expect(runtime).toBeInstanceOf(OcrSelectRuntime);
+        expectTypeOf(runtime.attach).parameters.toEqualTypeOf<[OcrSelectTarget]>();
 
         await runtime.dispose();
     });
@@ -32,7 +23,10 @@ describe('createOcrSelect', () => {
         expect(runtime.cached('second')).toBeUndefined();
     });
 
-    test('does not accept model options', () => {
-        expect(invalidConfigurationCalls).toBeTypeOf('function');
+    test('rejects incomplete or unknown model selections', () => {
+        // @ts-expect-error Mixed configurations must specify both models.
+        expect(() => createOcrSelect({ model: { detection: 'tiny' } })).toThrow(TypeError);
+        // @ts-expect-error Only Tiny and Small are supported.
+        expect(() => createOcrSelect({ model: 'large' })).toThrow(TypeError);
     });
 });

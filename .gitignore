@@ -1,5 +1,6 @@
 node_modules/
 /dist/
+/runtime-assets/small/
 *.tsbuildinfo
 pnpm-lock.yaml
 

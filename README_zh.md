@@ -123,6 +123,7 @@ function onStateChange(next: OcrSelectState): void {
 
 ```typescript
 const runtime = createOcrSelect({
+    model: 'tiny',
     cache: {
         maxEntries: 100,
         ttl: 3_600_000,
@@ -134,9 +135,28 @@ const runtime = createOcrSelect({
 - `ttl` 为有效期，单位为毫秒，从识别结果写入时算起，命中不会续期。读取过期结果时会将其删除并重新识别，空闲时不启动定时器。
 - 两项均可单独设置，任一项设为 `0` 即关闭结果缓存。
 
+#### 选择 Tiny 或 Small
+
+省略 `model` 时，检测和识别都使用 npm 包内的 PP-OCRv6 Tiny。如需 Small，在应用项目根目录执行以下命令，再构建或部署应用。
+
+```bash
+npx img-text-selection download small
+```
+
+命令从 Hugging Face 上的 PaddlePaddle 官方仓库下载指定版本的检测模型、识别模型和字典，写入 `public/ocr-select/small/`（约 31 MB）。确保部署后可通过 `/ocr-select/small/` 访问这三个文件。升级包后重新执行命令即可更新资源。
+
+```typescript
+const small = createOcrSelect({ model: 'small' });
+const mixed = createOcrSelect({
+    model: { detection: 'tiny', recognition: 'small' },
+});
+```
+
+检测和识别均可选 `'tiny'` 或 `'small'`。字典随识别模型切换。默认从包内加载 Tiny 和 ONNX Runtime，仅从静态目录加载所选的 Small 文件。
+
 #### 直接使用 jsDelivr
 
-默认从应用加载包内资源。要从 [jsDelivr 的 npm CDN](https://github.com/jsdelivr/jsdelivr#publishing-packages) 加载，可传入随包导出的 `JSDELIVR_ASSET_BASE_URL`，无需自行上传文件。
+包内的 [jsDelivr 地址](https://github.com/jsdelivr/jsdelivr#publishing-packages) `JSDELIVR_ASSET_BASE_URL` 仅适用于纯 Tiny 配置。使用 Small 或混合配置时，请使用默认路径或自定义资源目录。
 
 ```ts
 import { createOcrSelect, JSDELIVR_ASSET_BASE_URL } from 'img-text-selection';
@@ -152,7 +172,7 @@ const runtime = createOcrSelect({
 
 #### 自定义 CDN 或静态资源目录
 
-可选参数 `assetBaseUrl` 指向包含 `tiny/` 和 `ort/` 的目录。将当前安装版本的 `node_modules/img-text-selection/dist/assets/ocr-select/` 下的内容原样上传到该目录，保留子目录和文件名。
+`assetBaseUrl` 会覆盖所有资源的根目录。将当前安装版本的 `node_modules/img-text-selection/dist/assets/ocr-select/` 下的 `tiny/` 和 `ort/` 复制到同一个目录。如需 Small，执行 `npx img-text-selection download small --output public/ocr`，将生成的 `public/ocr/small/` 放在 `tiny/` 和 `ort/` 旁边。部署后将 `assetBaseUrl` 指向它们的共同父目录。
 
 ```ts
 const runtime = createOcrSelect({
@@ -160,7 +180,7 @@ const runtime = createOcrSelect({
 });
 ```
 
-也可以传入站内路径（如 `/ocr/`）或相对于页面基准地址的路径。末尾的斜杠可省略。省略此参数时使用包内资源。Vue 项目可用 `createOcrSelectPlugin({ runtime })` 传入配置好的实例。
+也可以传入站内路径（如 `/ocr/`）或相对于页面基准地址的路径。末尾的斜杠可省略。Vue 项目可用 `createOcrSelectPlugin({ runtime })` 传入配置好的实例。
 
 - 请使用可信的资源地址。跨域部署时需允许应用来源访问这 5 个文件（CORS），并为 `.mjs` 和 `.wasm` 分别设置 `text/javascript` 和 `application/wasm`。
 - 建议使用带版本号的目录并启用长期 HTTP 缓存。升级时同步更新资源与路径，确保 [ONNX Runtime 的脚本和 WASM 来自同一次构建](https://onnxruntime.ai/docs/tutorials/web/env-flags-and-session-options.html#envwasmwasmpaths)。
@@ -220,7 +240,7 @@ pnpm dev
 
 - **构建工具** — 运行时资源通过 `new URL(..., import.meta.url)` 引用，Vite / Webpack 5+ 会在构建时自动拷贝，请确保产物完整保留包内静态资源
 - **跨域图片** — 识别前会 `fetch` 图片原始字节，跨域图片需返回正确的 CORS 响应头（或使用同源图片）
-- **首次加载** — 首次激活时按需加载模型（约 6 MB）与 ONNX Runtime WASM（约 23 MB），后续能否复用取决于 HTTP 缓存策略。可用 `assetBaseUrl` 指定 CDN，文件大小不变
+- **首次加载** — 首次激活时按需加载模型（Tiny 约 6 MB，Small 约 31 MB）与 ONNX Runtime WASM（约 23 MB），后续能否复用取决于 HTTP 缓存策略。可用 `assetBaseUrl` 指定 CDN，文件大小不变
 
 ## License
 

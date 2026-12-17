@@ -31,11 +31,13 @@ export default defineConfig({
         {
             name: 'copy-ocr-runtime-assets',
             async closeBundle() {
-                await cp(
-                    resolve(import.meta.dirname, 'runtime-assets'),
-                    resolve(import.meta.dirname, 'dist/assets/ocr-select'),
-                    { recursive: true },
-                );
+                for (const directory of ['tiny', 'ort']) {
+                    await cp(
+                        resolve(import.meta.dirname, 'runtime-assets', directory),
+                        resolve(import.meta.dirname, 'dist/assets/ocr-select', directory),
+                        { recursive: true },
+                    );
+                }
             },
         },
     ],

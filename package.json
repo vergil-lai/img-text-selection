@@ -1,7 +1,7 @@
 {
     "name": "img-text-selection",
     "version": "0.1.2",
-    "description": "Local browser image text selection powered by PP-OCRv6 Tiny.",
+    "description": "Local browser image text selection powered by PP-OCRv6 Tiny and Small.",
     "keywords": [
         "browser",
         "ocr",
@@ -21,8 +21,13 @@
         "type": "git",
         "url": "git+https://github.com/vergil-lai/img-text-selection.git"
     },
+    "bin": {
+        "img-text-selection": "./scripts/download.mjs"
+    },
     "files": [
         "dist",
+        "scripts/download.mjs",
+        "scripts/models.mjs",
         "README.md",
         "LICENSE"
     ],

@@ -123,6 +123,7 @@ Creates a runtime with the built-in OCR worker. Each runtime has its own result 
 
 ```typescript
 const runtime = createOcrSelect({
+    model: 'tiny',
     cache: {
         maxEntries: 100,
         ttl: 3_600_000,
@@ -134,9 +135,28 @@ const runtime = createOcrSelect({
 - `ttl` sets the lifetime in milliseconds from the time the result enters the cache. Cache hits do not extend it. Reading an expired entry removes it and triggers recognition again. No timer runs while the cache is idle.
 - You can set either option independently. Set either to `0` to disable result caching.
 
+#### Choose Tiny or Small
+
+Omit `model` or set it to `'tiny'` to use the bundled PP-OCRv6 Tiny models for both stages. To use Small, run this command from your app root before building or deploying.
+
+```bash
+npx img-text-selection download small
+```
+
+The command downloads pinned versions of the detection model, recognition model and dictionary from PaddlePaddle on Hugging Face into `public/ocr-select/small/` (about 31 MB). Serve those three files at `/ocr-select/small/`. Run the command again after upgrading the package.
+
+```typescript
+const small = createOcrSelect({ model: 'small' });
+const mixed = createOcrSelect({
+    model: { detection: 'tiny', recognition: 'small' },
+});
+```
+
+Each stage accepts `'tiny'` or `'small'`. The dictionary follows the recognition model. By default, the runtime loads Tiny and ONNX Runtime from the package and requests only the selected Small files from your static directory.
+
 #### Load assets from jsDelivr
 
-By default, your app serves the bundled assets. To use [the jsDelivr npm CDN](https://github.com/jsdelivr/jsdelivr#publishing-packages) without uploading the files yourself, pass the exported `JSDELIVR_ASSET_BASE_URL` constant.
+The exported `JSDELIVR_ASSET_BASE_URL` points to the [jsDelivr npm CDN](https://github.com/jsdelivr/jsdelivr#publishing-packages) and supports Tiny only. For Small or mixed models, use the default paths or a custom asset directory.
 
 ```ts
 import { createOcrSelect, JSDELIVR_ASSET_BASE_URL } from 'img-text-selection';
@@ -152,7 +172,7 @@ The URL tracks the installed package version and changes when you upgrade. The f
 
 #### Use a custom CDN or static directory
 
-Set `assetBaseUrl` to a directory containing `tiny/` and `ort/`. Copy the contents of `node_modules/img-text-selection/dist/assets/ocr-select/` from your installed version into that directory. Preserve all file names and subdirectories.
+`assetBaseUrl` overrides the root for all assets. Copy `tiny/` and `ort/` from `node_modules/img-text-selection/dist/assets/ocr-select/` into one directory. For Small, run `npx img-text-selection download small --output public/ocr` and place the resulting `public/ocr/small/` alongside `tiny/` and `ort/`. Set `assetBaseUrl` to their shared parent URL.
 
 ```ts
 const runtime = createOcrSelect({
@@ -160,7 +180,7 @@ const runtime = createOcrSelect({
 });
 ```
 
-You can also use a root-relative path such as `/ocr/` or a path relative to the page’s base URL. The trailing slash is optional. Omit `assetBaseUrl` to use the bundled assets. In Vue, pass the configured runtime to `createOcrSelectPlugin({ runtime })`.
+You can also use a root-relative path such as `/ocr/` or a path relative to the page’s base URL. The trailing slash is optional. In Vue, pass the configured runtime to `createOcrSelectPlugin({ runtime })`.
 
 - Use a trusted asset host. For cross-origin hosting, allow your app’s origin to fetch all five files via CORS. Serve `.mjs` as `text/javascript` and `.wasm` as `application/wasm`.
 - Use a versioned directory with long-lived HTTP caching. When upgrading, update both the files and the URL so that the [ONNX Runtime script and WASM binary come from the same build](https://onnxruntime.ai/docs/tutorials/web/env-flags-and-session-options.html#envwasmwasmpaths).
@@ -222,7 +242,7 @@ The playground uses Simplified Chinese when the browser’s preferred language i
 
 - **Bundlers.** The runtime references assets with `new URL(..., import.meta.url)`. Vite and Webpack 5+ copy these files during the build. Check that your deployment includes all of them.
 - **Cross-origin images.** The worker engine uses `fetch` to read the original image bytes. Serve images from the same origin or configure the image server to return the appropriate CORS headers.
-- **First load.** The first activation loads the models (about 6 MB) and ONNX Runtime WASM (about 23 MB) on demand. HTTP caching determines whether later visits reuse them. The files have the same size when served from a custom `assetBaseUrl`.
+- **First load.** The first activation loads the models (about 6 MB for Tiny or 31 MB for Small) and ONNX Runtime WASM (about 23 MB) on demand. HTTP caching determines whether later visits reuse them. The files have the same size when served from a custom `assetBaseUrl`.
 
 ## License
 

@@ -35,6 +35,16 @@ jobs:
             - name: Verify package identity
               run: test "$(node -p "require('./package.json').name")" = "img-text-selection"
 
+            - name: Generate Tiny and Small runtime assets
+              run: pnpm build-assets
+
+            - name: Archive optional Small model
+              uses: actions/upload-artifact@v4
+              with:
+                  name: ocr-select-small-${{ github.ref_name }}
+                  path: runtime-assets/small/
+                  if-no-files-found: error
+
             - name: Build package
               run: pnpm build
 

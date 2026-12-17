@@ -44,6 +44,9 @@ describe('npm package output', () => {
         await expect(
             Promise.all(requiredAssets.map((file) => stat(resolve(distAssets, file)))),
         ).resolves.toHaveLength(5);
+        await expect(stat(resolve(distAssets, 'ocr-select/small'))).rejects.toMatchObject({
+            code: 'ENOENT',
+        });
     });
 
     test('keeps binary assets out of JavaScript and exposes traceable URLs to consumers', async () => {

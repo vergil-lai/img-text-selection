@@ -11,8 +11,8 @@ export const JSDELIVR_ASSET_BASE_URL = `https://cdn.jsdelivr.net/npm/${name}@${v
 
 /** 创建使用内置 Worker OCR 引擎的运行时实例。 */
 export function createOcrSelect(options: OcrSelectOptions = {}): OcrSelectRuntime {
-    const { assetBaseUrl, ...runtimeOptions } = options;
-    const engine = new WorkerOcrEngine({ assetBaseUrl });
+    const { assetBaseUrl, model, ...runtimeOptions } = options;
+    const engine = new WorkerOcrEngine({ assetBaseUrl, model });
     return new OcrSelectRuntime({ ...runtimeOptions, engine });
 }
 
@@ -21,6 +21,7 @@ export type {
     OcrBackend,
     OcrLine,
     OcrResult,
+    OcrModel,
     OcrSelectOptions,
     OcrSelectState,
     OcrSelectTarget,

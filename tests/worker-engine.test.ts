@@ -79,45 +79,65 @@ describe('WorkerOcrEngine', () => {
         );
     });
 
+    const bundled = '__OCR_SELECT_ASSET__./assets/ocr-select/';
+    const small = new URL('/ocr-select/small/', document.baseURI).href;
+    const cdn = 'https://cdn.example.com/ocr/v1/';
+    const local = new URL('/ocr-assets/', document.baseURI).href;
     test.each([
-        ['https://cdn.example.com/ocr/v1', 'https://cdn.example.com/ocr/v1/'],
-        ['/ocr-assets/', new URL('/ocr-assets/', document.baseURI).href],
-    ])('loads all five assets from %s on first recognition', async (assetBaseUrl, base) => {
-        const worker = new FakeWorker();
-        vi.stubGlobal(
-            'Worker',
-            vi.fn(function () {
-                return worker;
-            }),
-        );
-        vi.stubGlobal(
-            'fetch',
-            vi.fn(async () => new Response(new ArrayBuffer(1))),
-        );
-        const runtime = createOcrSelect({ assetBaseUrl });
-        try {
-            expect(Worker).not.toHaveBeenCalled();
-            expect(fetch).not.toHaveBeenCalled();
-            const image = document.createElement('img');
-            image.src = '/image.png';
-            await runtime.recognize(image);
-            expect(worker.postMessage).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    assets: {
-                        detection: base + 'tiny/det.onnx',
-                        recognition: base + 'tiny/rec.onnx',
-                        dictionary: base + 'tiny/dictionary.json',
-                        wasm: base + 'ort/ort-wasm-simd-threaded.asyncify.wasm',
-                        wasmModule: base + 'ort/ort-wasm-simd-threaded.asyncify.mjs',
-                    },
+        [undefined, 'tiny', bundled + 'tiny/', bundled + 'tiny/', bundled],
+        [undefined, 'small', small, small, bundled],
+        [undefined, { detection: 'tiny', recognition: 'small' }, bundled + 'tiny/', small, bundled],
+        [undefined, { detection: 'small', recognition: 'tiny' }, small, bundled + 'tiny/', bundled],
+        [
+            'https://cdn.example.com/ocr/v1',
+            { detection: 'tiny', recognition: 'small' },
+            cdn + 'tiny/',
+            cdn + 'small/',
+            cdn,
+        ],
+        ['/ocr-assets/', undefined, local + 'tiny/', local + 'tiny/', local],
+    ] as const)(
+        'resolves assets from %s with model %j',
+        async (assetBaseUrl, model, det, rec, base) => {
+            const worker = new FakeWorker();
+            vi.stubGlobal(
+                'Worker',
+                vi.fn(function () {
+                    return worker;
                 }),
-                [expect.any(ArrayBuffer)],
             );
-        } finally {
-            await runtime.dispose();
-            vi.unstubAllGlobals();
-        }
-    });
+            vi.stubGlobal(
+                'fetch',
+                vi.fn(async () => new Response(new ArrayBuffer(1))),
+            );
+            const runtime = createOcrSelect({
+                ...(assetBaseUrl && { assetBaseUrl }),
+                ...(model && { model }),
+            });
+            try {
+                expect(Worker).not.toHaveBeenCalled();
+                expect(fetch).not.toHaveBeenCalled();
+                const image = document.createElement('img');
+                image.src = '/image.png';
+                await runtime.recognize(image);
+                expect(worker.postMessage).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        assets: {
+                            detection: det + 'det.onnx',
+                            recognition: rec + 'rec.onnx',
+                            dictionary: rec + 'dictionary.json',
+                            wasm: base + 'ort/ort-wasm-simd-threaded.asyncify.wasm',
+                            wasmModule: base + 'ort/ort-wasm-simd-threaded.asyncify.mjs',
+                        },
+                    }),
+                    [expect.any(ArrayBuffer)],
+                );
+            } finally {
+                await runtime.dispose();
+                vi.unstubAllGlobals();
+            }
+        },
+    );
 
     test('terminates the worker on dispose', async () => {
         const worker = new FakeWorker();

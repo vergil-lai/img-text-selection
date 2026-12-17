@@ -35,8 +35,12 @@ export type OcrSelectState =
     | { status: 'error'; error: unknown }
     | { status: 'disposed' };
 
+export type OcrModel = 'tiny' | 'small';
+
 export interface OcrSelectOptions {
-    /** 模型、字典和 ONNX Runtime 文件的根目录，默认使用包内资源。 */
+    /** 默认使用 Tiny。分开指定时，字典跟随识别模型。 */
+    model?: OcrModel | { detection: OcrModel; recognition: OcrModel };
+    /** 统一指定资源根目录。默认使用包内 Tiny 和 ORT，Small 从 /ocr-select/small/ 加载。 */
     assetBaseUrl?: string;
     cache?: {
         /** 最多缓存的识别结果数，默认 100，设为 0 关闭缓存。 */
