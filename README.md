@@ -1,4 +1,4 @@
-# img-text-selection
+# <img src="./playground/src/mark.svg" width="40" height="40" align="middle" alt="" /> img-text-selection
 
 [![npm version](https://img.shields.io/npm/v/img-text-selection)](https://www.npmjs.com/package/img-text-selection)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
@@ -201,13 +201,17 @@ const runtime = createOcrSelect({
 
 ## 运行 Demo
 
+在线体验页的源码位于 [playground](./playground)，默认示例取自 [PrintBridge](https://github.com/vergil-lai/print-bridge) 的打印机设置和任务记录截图。也可以拖入本地图片或直接粘贴截图。
+
 ```bash
-cd demo/typescript   # 或 cd demo/vue
+pnpm install
+pnpm build
+cd playground   # 最小接入示例可改为 demo/typescript 或 demo/vue
 pnpm install
 pnpm dev
 ```
 
-打开终端输出的本地地址，点击示例图片即可启动 OCR；识别完成后可直接拖选、复制图片中的文字。
+打开终端输出的本地地址，Playground 会自动识别图片。拖选文字后可用系统快捷键复制。单击图片进入大图，使用加减按钮缩放，按 Esc 返回。两个最小接入示例仍需点击图片启动 OCR。
 
 ## 注意事项
 

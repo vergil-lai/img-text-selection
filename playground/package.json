@@ -1,0 +1,18 @@
+{
+    "name": "img-text-selection-playground",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "vite",
+        "build": "tsc --noEmit && vite build",
+        "preview": "vite preview"
+    },
+    "dependencies": {
+        "img-text-selection": "file:.."
+    },
+    "devDependencies": {
+        "@types/node": "^24.12.0",
+        "typescript": "^7.0.0",
+        "vite": "^8.0.0"
+    }
+}
