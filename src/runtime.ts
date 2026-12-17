@@ -35,7 +35,18 @@ export type OcrSelectState =
     | { status: 'error'; error: unknown }
     | { status: 'disposed' };
 
-interface RuntimeOptions {
+export interface OcrSelectOptions {
+    /** 模型、字典和 ONNX Runtime 文件的根目录，默认使用包内资源。 */
+    assetBaseUrl?: string;
+    cache?: {
+        /** 最多缓存的识别结果数，默认 100，设为 0 关闭缓存。 */
+        maxEntries?: number;
+        /** 从写入开始计算的有效期（毫秒），默认 1 小时，设为 0 关闭缓存。 */
+        ttl?: number;
+    };
+}
+
+interface RuntimeOptions extends Pick<OcrSelectOptions, 'cache'> {
     engine: OcrEngine;
 }
 
@@ -378,21 +389,57 @@ export class OcrSelectBinding {
 /** 协调多个图片绑定、OCR 缓存及共享引擎的运行时。 */
 export class OcrSelectRuntime {
     readonly #engine: OcrEngine;
-    readonly #bindings = new Set<OcrSelectBinding>();
-    readonly #cache = new Map<string, OcrResult>();
+    readonly #bindings = new Map<HTMLImageElement, Set<OcrSelectBinding>>();
+    #removalObserver: MutationObserver | undefined;
+    readonly #cache = new Map<string, { result: OcrResult; expiresAt: number }>();
+    readonly #maxEntries: number;
+    readonly #ttl: number;
     #active: OcrSelectBinding | undefined;
     #disposed = false;
 
     constructor(options: RuntimeOptions) {
         this.#engine = options.engine;
+        this.#maxEntries = options.cache?.maxEntries ?? 100;
+        this.#ttl = options.cache?.ttl ?? 3_600_000;
+        if (!Number.isSafeInteger(this.#maxEntries) || this.#maxEntries < 0) {
+            throw new RangeError('cache.maxEntries must be a non-negative safe integer');
+        }
+        if (!Number.isFinite(this.#ttl) || this.#ttl < 0) {
+            throw new RangeError('cache.ttl must be a non-negative finite number');
+        }
     }
 
     /** 为图片创建独立的 OCR 绑定；目标可传图片元素或 CSS 选择器。 */
     attach(target: OcrSelectTarget): OcrSelectBinding {
         if (this.#disposed) throw new Error('OCR runtime has been disposed');
-        const binding = new OcrSelectBinding(this, resolveImage(target));
-        this.#bindings.add(binding);
+        const image = resolveImage(target);
+        if (this.#bindings.size === 0) {
+            this.#removalObserver ??= new MutationObserver(this.#handleRemovals);
+            this.#removalObserver.observe(document, { childList: true, subtree: true });
+        }
+        const binding = new OcrSelectBinding(this, image);
+        const bindings = this.#bindings.get(image) ?? new Set<OcrSelectBinding>();
+        bindings.add(binding);
+        this.#bindings.set(image, bindings);
         return binding;
+    }
+
+    readonly #handleRemovals = (records: MutationRecord[]): void => {
+        for (const record of records) {
+            for (const node of record.removedNodes) {
+                // 同一轮 DOM 更新中被移动或重新挂载的节点仍保留绑定。
+                if (!(node instanceof Element) || node.isConnected) continue;
+                if (node instanceof HTMLImageElement) {
+                    this.#disposeImage(node);
+                } else {
+                    for (const image of node.querySelectorAll('img')) this.#disposeImage(image);
+                }
+            }
+        }
+    };
+
+    #disposeImage(image: HTMLImageElement): void {
+        this.#bindings.get(image)?.forEach((binding) => binding.dispose());
     }
 
     /** 激活一个绑定，并关闭此前处于激活态的绑定。 */
@@ -408,12 +455,29 @@ export class OcrSelectRuntime {
 
     /** 读取指定图片标识对应的已识别结果。 */
     cached(identity: string): OcrResult | undefined {
-        return this.#cache.get(identity);
+        const entry = this.#cache.get(identity);
+        if (!entry) return undefined;
+        this.#cache.delete(identity);
+        if (entry.expiresAt <= Date.now()) return undefined;
+        // 利用 Map 的插入顺序维护 LRU，命中时不延长有效期。
+        this.#cache.set(identity, entry);
+        return entry.result;
     }
 
     /** 缓存指定图片标识的识别结果。 */
     cache(identity: string, result: OcrResult): void {
-        this.#cache.set(identity, result);
+        if (this.#disposed || this.#maxEntries === 0 || this.#ttl === 0) return;
+        const now = Date.now();
+        this.#cache.delete(identity);
+        if (this.#cache.size >= this.#maxEntries) {
+            for (const [key, entry] of this.#cache) {
+                if (entry.expiresAt <= now) this.#cache.delete(key);
+            }
+            if (this.#cache.size >= this.#maxEntries) {
+                this.#cache.delete(this.#cache.keys().next().value!);
+            }
+        }
+        this.#cache.set(identity, { result, expiresAt: now + this.#ttl });
     }
 
     /** 委托共享引擎识别图片。 */
@@ -423,7 +487,10 @@ export class OcrSelectRuntime {
 
     /** 移除已销毁的图片绑定及其激活引用。 */
     detach(binding: OcrSelectBinding): void {
-        this.#bindings.delete(binding);
+        const bindings = this.#bindings.get(binding.image);
+        bindings?.delete(binding);
+        if (bindings?.size === 0) this.#bindings.delete(binding.image);
+        if (this.#bindings.size === 0) this.#removalObserver?.disconnect();
         this.endActivation(binding);
     }
 
@@ -431,7 +498,7 @@ export class OcrSelectRuntime {
     async dispose(): Promise<void> {
         if (this.#disposed) return;
         this.#disposed = true;
-        for (const binding of this.#bindings) binding.dispose();
+        for (const image of this.#bindings.keys()) this.#disposeImage(image);
         this.#cache.clear();
         await this.#engine.dispose();
     }

@@ -8,6 +8,16 @@ const distAssets = resolve(import.meta.dirname, '../dist/assets');
 const distRoot = resolve(import.meta.dirname, '../dist');
 
 describe('npm package output', () => {
+    test('exports a jsDelivr URL pinned to the published package version', async () => {
+        const { name, version } = JSON.parse(
+            await readFile(resolve(distRoot, '../package.json'), 'utf8'),
+        );
+        const { JSDELIVR_ASSET_BASE_URL } = await import(resolve(distRoot, 'index.js'));
+        expect(JSDELIVR_ASSET_BASE_URL).toBe(
+            `https://cdn.jsdelivr.net/npm/${name}@${version}/dist/assets/ocr-select/`,
+        );
+    });
+
     test('exposes the Vue directive as a separate subpath without bundling Vue', async () => {
         const source = await readFile(
             resolve(import.meta.dirname, '../dist/vue/directive.js'),

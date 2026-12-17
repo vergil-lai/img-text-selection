@@ -1,10 +1,11 @@
 import type { OcrEngine, OcrResult } from './runtime';
-import type { OcrWorkerRequest, OcrWorkerResponse } from './worker-protocol';
+import type { OcrWorkerAssets, OcrWorkerRequest, OcrWorkerResponse } from './worker-protocol';
 
 type WorkerFactory = () => Worker;
 type ImageReader = (image: HTMLImageElement) => Promise<ArrayBuffer>;
 
 interface WorkerEngineOptions {
+    assetBaseUrl?: string | undefined;
     workerFactory?: WorkerFactory;
     readImage?: ImageReader;
 }
@@ -14,13 +15,26 @@ interface PendingTask {
     reject: (error: Error) => void;
 }
 
-const builtInAssets = {
+const builtInAssets: OcrWorkerAssets = {
     detection: '__OCR_SELECT_ASSET__./assets/ocr-select/tiny/det.onnx',
     recognition: '__OCR_SELECT_ASSET__./assets/ocr-select/tiny/rec.onnx',
     dictionary: '__OCR_SELECT_ASSET__./assets/ocr-select/tiny/dictionary.json',
     wasm: '__OCR_SELECT_ASSET__./assets/ocr-select/ort/ort-wasm-simd-threaded.asyncify.wasm',
     wasmModule: '__OCR_SELECT_ASSET__./assets/ocr-select/ort/ort-wasm-simd-threaded.asyncify.mjs',
 };
+
+/** 在页面中解析相对路径，避免 Worker 按自身脚本地址解析。 */
+function resolveAssets(assetBaseUrl: string): OcrWorkerAssets {
+    const base = new URL(assetBaseUrl, document.baseURI);
+    if (!base.pathname.endsWith('/')) base.pathname += '/';
+    return {
+        detection: new URL('tiny/det.onnx', base).href,
+        recognition: new URL('tiny/rec.onnx', base).href,
+        dictionary: new URL('tiny/dictionary.json', base).href,
+        wasm: new URL('ort/ort-wasm-simd-threaded.asyncify.wasm', base).href,
+        wasmModule: new URL('ort/ort-wasm-simd-threaded.asyncify.mjs', base).href,
+    };
+}
 
 /** 读取图片源字节并遵循图片元素声明的跨域凭据策略。 */
 async function readImageBytes(image: HTMLImageElement): Promise<ArrayBuffer> {
@@ -39,6 +53,7 @@ function defaultWorkerFactory(): Worker {
 
 /** 通过模块 Worker 执行 OCR，并管理在途任务与 Worker 生命周期。 */
 export class WorkerOcrEngine implements OcrEngine {
+    readonly #assetBaseUrl: string | undefined;
     readonly #workerFactory: WorkerFactory;
     readonly #readImage: ImageReader;
     readonly #pending = new Map<string, PendingTask>();
@@ -46,6 +61,7 @@ export class WorkerOcrEngine implements OcrEngine {
     #disposed = false;
 
     constructor(options: WorkerEngineOptions = {}) {
+        this.#assetBaseUrl = options.assetBaseUrl;
         this.#workerFactory = options.workerFactory ?? defaultWorkerFactory;
         this.#readImage = options.readImage ?? readImageBytes;
     }
@@ -61,7 +77,7 @@ export class WorkerOcrEngine implements OcrEngine {
             type: 'recognize',
             taskId,
             image: bytes,
-            assets: builtInAssets,
+            assets: this.#assetBaseUrl ? resolveAssets(this.#assetBaseUrl) : builtInAssets,
         };
         return new Promise<OcrResult>((resolve, reject) => {
             this.#pending.set(taskId, { resolve, reject });

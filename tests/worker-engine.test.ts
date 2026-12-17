@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
+import { createOcrSelect } from '../src/index';
 import { WorkerOcrEngine } from '../src/worker-engine';
 import type { OcrResult } from '../src/runtime';
 
@@ -76,6 +77,46 @@ describe('WorkerOcrEngine', () => {
             },
             [expect.any(ArrayBuffer)],
         );
+    });
+
+    test.each([
+        ['https://cdn.example.com/ocr/v1', 'https://cdn.example.com/ocr/v1/'],
+        ['/ocr-assets/', new URL('/ocr-assets/', document.baseURI).href],
+    ])('loads all five assets from %s on first recognition', async (assetBaseUrl, base) => {
+        const worker = new FakeWorker();
+        vi.stubGlobal(
+            'Worker',
+            vi.fn(function () {
+                return worker;
+            }),
+        );
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => new Response(new ArrayBuffer(1))),
+        );
+        const runtime = createOcrSelect({ assetBaseUrl });
+        try {
+            expect(Worker).not.toHaveBeenCalled();
+            expect(fetch).not.toHaveBeenCalled();
+            const image = document.createElement('img');
+            image.src = '/image.png';
+            await runtime.recognize(image);
+            expect(worker.postMessage).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    assets: {
+                        detection: base + 'tiny/det.onnx',
+                        recognition: base + 'tiny/rec.onnx',
+                        dictionary: base + 'tiny/dictionary.json',
+                        wasm: base + 'ort/ort-wasm-simd-threaded.asyncify.wasm',
+                        wasmModule: base + 'ort/ort-wasm-simd-threaded.asyncify.mjs',
+                    },
+                }),
+                [expect.any(ArrayBuffer)],
+            );
+        } finally {
+            await runtime.dispose();
+            vi.unstubAllGlobals();
+        }
     });
 
     test('terminates the worker on dispose', async () => {

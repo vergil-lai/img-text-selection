@@ -34,6 +34,7 @@ function image(src: string): HTMLImageElement {
 
 describe('OcrSelectRuntime', () => {
     afterEach(() => {
+        vi.useRealTimers();
         document.body.replaceChildren();
     });
 
@@ -56,6 +57,131 @@ describe('OcrSelectRuntime', () => {
 
         expect(recognize).toHaveBeenCalledTimes(1);
         expect(recognize).toHaveBeenCalledWith(binding.image);
+        await runtime.dispose();
+    });
+
+    test('bounds the default cache and evicts the least recently used result', async () => {
+        const runtime = new OcrSelectRuntime({ engine: { recognize: vi.fn(), dispose: vi.fn() } });
+        for (let i = 0; i < 100; i++) runtime.cache(String(i), result);
+        expect(runtime.cached('0')).toBe(result);
+
+        runtime.cache('100', result);
+        expect(runtime.cached('1')).toBeUndefined();
+        expect(runtime.cached('0')).toBe(result);
+        expect(runtime.cached('100')).toBe(result);
+        await runtime.dispose();
+    });
+
+    test('recognizes again at the TTL boundary even after a cache hit', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const engine = { recognize: vi.fn(async () => result), dispose: vi.fn() };
+        const runtime = new OcrSelectRuntime({ engine, cache: { ttl: 100 } });
+        const binding = runtime.attach(image('first.png'));
+
+        await binding.activate();
+        vi.advanceTimersByTime(99);
+        await binding.activate();
+        expect(engine.recognize).toHaveBeenCalledTimes(1);
+        vi.advanceTimersByTime(1);
+        await binding.activate();
+        expect(engine.recognize).toHaveBeenCalledTimes(2);
+        await runtime.dispose();
+    });
+
+    test('reclaims expired results before evicting live ones', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const engine = { recognize: vi.fn(), dispose: vi.fn() };
+        const runtime = new OcrSelectRuntime({ engine, cache: { maxEntries: 2 } });
+        runtime.cache('old', result);
+        vi.advanceTimersByTime(1);
+        runtime.cache('live', result);
+        expect(runtime.cached('old')).toBe(result);
+
+        vi.advanceTimersByTime(3_599_999);
+        runtime.cache('new', result);
+        expect(runtime.cached('live')).toBe(result);
+        expect(runtime.cached('old')).toBeUndefined();
+        await runtime.dispose();
+    });
+
+    test.each([{ maxEntries: 0 }, { ttl: 0 }])('disables caching with %j', async (cache) => {
+        const engine = { recognize: vi.fn(), dispose: vi.fn() };
+        const runtime = new OcrSelectRuntime({ engine, cache });
+        runtime.cache('first', result);
+        expect(runtime.cached('first')).toBeUndefined();
+        await runtime.dispose();
+    });
+
+    test.each([{ maxEntries: NaN }, { maxEntries: 1.5 }, { ttl: -1 }, { ttl: Infinity }])(
+        'rejects invalid cache options %j',
+        (cache) => {
+            const engine = { recognize: vi.fn(), dispose: vi.fn() };
+            expect(() => new OcrSelectRuntime({ engine, cache })).toThrow(RangeError);
+        },
+    );
+
+    test('disposes all bindings on a removed image and watches later attachments', async () => {
+        const engine = { recognize: vi.fn(async () => result), dispose: vi.fn() };
+        const runtime = new OcrSelectRuntime({ engine });
+        const element = image('first.png');
+        const first = runtime.attach(element);
+        const second = runtime.attach(element);
+        await first.activate();
+
+        element.remove();
+        await vi.waitFor(() => expect(first.state.status).toBe('disposed'));
+        expect(second.state.status).toBe('disposed');
+        expect(document.querySelector('.ocr-select-host')).toBeNull();
+        element.click();
+        expect(document.querySelector('.ocr-select-host')).toBeNull();
+
+        const next = runtime.attach(image('first.png'));
+        await next.activate();
+        expect(engine.recognize).toHaveBeenCalledTimes(1);
+        next.image.remove();
+        await vi.waitFor(() => expect(next.state.status).toBe('disposed'));
+        await runtime.dispose();
+    });
+
+    test('disposes a removed subtree without releasing moved or not yet mounted images', async () => {
+        const engine = { recognize: vi.fn(), dispose: vi.fn() };
+        const runtime = new OcrSelectRuntime({ engine });
+        const container = document.createElement('div');
+        document.body.append(container);
+        const child = image('removed.png');
+        container.append(child);
+        const removed = runtime.attach(child);
+        const moved = runtime.attach(image('moved.png'));
+        const pending = runtime.attach(document.createElement('img'));
+        container.append(moved.image);
+        document.body.append(moved.image);
+        container.remove();
+
+        await vi.waitFor(() => expect(removed.state.status).toBe('disposed'));
+        expect(moved.state.status).toBe('idle');
+        expect(pending.state.status).toBe('idle');
+        document.body.append(pending.image);
+        pending.image.remove();
+        await vi.waitFor(() => expect(pending.state.status).toBe('disposed'));
+        await runtime.dispose();
+    });
+
+    test('ignores recognition completed after automatic disposal', async () => {
+        let finish!: (result: OcrResult) => void;
+        const recognition = new Promise<OcrResult>((resolve) => {
+            finish = resolve;
+        });
+        const runtime = new OcrSelectRuntime({
+            engine: { recognize: () => recognition, dispose: vi.fn() },
+        });
+        const binding = runtime.attach(image('first.png'));
+        const activation = binding.activate();
+        binding.image.remove();
+        await vi.waitFor(() => expect(binding.state.status).toBe('disposed'));
+        finish(result);
+        await activation;
+        expect(document.querySelector('.ocr-select-host')).toBeNull();
+        expect(binding.state.status).toBe('disposed');
         await runtime.dispose();
     });
 
