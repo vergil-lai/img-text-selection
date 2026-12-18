@@ -50,7 +50,7 @@ describe('createImgTextSelectionPlugin', () => {
 
         app.unmount();
         expect(binding.dispose).toHaveBeenCalledTimes(2);
-        expect(runtime.dispose).toHaveBeenCalledOnce();
+        expect(runtime.dispose).not.toHaveBeenCalled();
     });
 
     test('forwards state changes and errors to directive callbacks', () => {

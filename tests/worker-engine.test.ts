@@ -80,83 +80,61 @@ describe('WorkerOcrEngine', () => {
     const bundled = '__IMG_TEXT_SELECTION_ASSET__./assets/';
     const tiny = new URL('.', tinyModel.det).href;
     const small = new URL('.', smallModel.det).href;
-    const cdn = 'https://cdn.example.com/ocr/v1/';
     const local = new URL('/ocr-assets/', document.baseURI).href;
     const remote = 'https://models.example.com/ocr/small/';
     test.each([
+        [undefined, tiny, tiny],
+        [tinyModel, tiny, tiny],
+        [smallModel, small, small],
+        [JSDELIVR_MODELS.ppocrv6Small, JSDELIVR_MODELS.ppocrv6Small, JSDELIVR_MODELS.ppocrv6Small],
+        ['https://models.example.com/ocr/small', remote, remote],
+        ['/ocr-assets/', local, local],
+        [{ detection: tinyModel, recognition: remote }, tiny, remote],
+        [{ detection: remote, recognition: tinyModel }, remote, tiny],
+        [{ detection: '/ocr-assets', recognition: tinyModel }, local, tiny],
         [
-            undefined,
-            JSDELIVR_MODELS.ppocrv6Small,
-            JSDELIVR_MODELS.ppocrv6Small,
-            JSDELIVR_MODELS.ppocrv6Small,
-            bundled,
-        ],
-        [undefined, 'https://models.example.com/ocr/small', remote, remote, bundled],
-        [undefined, { detection: tinyModel, recognition: remote }, tiny, remote, bundled],
-        [undefined, { detection: remote, recognition: tinyModel }, remote, tiny, bundled],
-        [cdn, remote, remote, remote, cdn],
-        [cdn, { detection: '/ocr-assets', recognition: tinyModel }, local, tiny, cdn],
-        [
-            cdn,
             { detection: remote, recognition: JSDELIVR_MODELS.ppocrv6Tiny },
             remote,
             JSDELIVR_MODELS.ppocrv6Tiny,
-            cdn,
         ],
-        [undefined, tinyModel, tiny, tiny, bundled],
-        [undefined, smallModel, small, small, bundled],
-        [undefined, { detection: tinyModel, recognition: smallModel }, tiny, small, bundled],
-        [undefined, { detection: smallModel, recognition: tinyModel }, small, tiny, bundled],
-        [
-            'https://cdn.example.com/ocr/v1',
-            { detection: tinyModel, recognition: smallModel },
-            tiny,
-            small,
-            cdn,
-        ],
-        ['/ocr-assets/', undefined, tiny, tiny, local],
-    ] as const)(
-        'resolves assets from %s with model %j',
-        async (assetBaseUrl, model, det, rec, base) => {
-            const worker = new FakeWorker();
-            vi.stubGlobal(
-                'Worker',
-                vi.fn(function () {
-                    return worker;
+        [{ detection: tinyModel, recognition: smallModel }, tiny, small],
+        [{ detection: smallModel, recognition: tinyModel }, small, tiny],
+    ] as const)('uses bundled ONNX Runtime with model %j', async (model, det, rec) => {
+        const worker = new FakeWorker();
+        vi.stubGlobal(
+            'Worker',
+            vi.fn(function () {
+                return worker;
+            }),
+        );
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => new Response(new ArrayBuffer(1))),
+        );
+        const runtime = createImgTextSelection(model ? { model } : {});
+        try {
+            expect(Worker).not.toHaveBeenCalled();
+            expect(fetch).not.toHaveBeenCalled();
+            const image = document.createElement('img');
+            image.src = '/image.png';
+            await runtime.recognize(image);
+            expect(worker.postMessage).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    assets: {
+                        detection: det + 'det.onnx',
+                        recognition: rec + 'rec.onnx',
+                        dictionary: rec + 'dictionary.json',
+                        wasm: bundled + 'ort/ort-wasm-simd-threaded.asyncify.wasm',
+                        wasmModule: bundled + 'ort/ort-wasm-simd-threaded.asyncify.mjs',
+                    },
                 }),
+                [expect.any(ArrayBuffer)],
             );
-            vi.stubGlobal(
-                'fetch',
-                vi.fn(async () => new Response(new ArrayBuffer(1))),
-            );
-            const runtime = createImgTextSelection({
-                ...(assetBaseUrl && { assetBaseUrl }),
-                ...(model && { model }),
-            });
-            try {
-                expect(Worker).not.toHaveBeenCalled();
-                expect(fetch).not.toHaveBeenCalled();
-                const image = document.createElement('img');
-                image.src = '/image.png';
-                await runtime.recognize(image);
-                expect(worker.postMessage).toHaveBeenCalledWith(
-                    expect.objectContaining({
-                        assets: {
-                            detection: det + 'det.onnx',
-                            recognition: rec + 'rec.onnx',
-                            dictionary: rec + 'dictionary.json',
-                            wasm: base + 'ort/ort-wasm-simd-threaded.asyncify.wasm',
-                            wasmModule: base + 'ort/ort-wasm-simd-threaded.asyncify.mjs',
-                        },
-                    }),
-                    [expect.any(ArrayBuffer)],
-                );
-            } finally {
-                await runtime.dispose();
-                vi.unstubAllGlobals();
-            }
-        },
-    );
+        } finally {
+            await runtime.dispose();
+            vi.unstubAllGlobals();
+        }
+    });
 
     test('terminates the worker on dispose', async () => {
         const worker = new FakeWorker();

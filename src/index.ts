@@ -11,12 +11,17 @@ export { JSDELIVR_MODELS } from './worker-engine';
 export function createImgTextSelection(
     options: ImgTextSelectionOptions = {},
 ): ImgTextSelectionRuntime {
-    const { assetBaseUrl, model, ...runtimeOptions } = options;
-    const engine = new WorkerOcrEngine({ assetBaseUrl, model });
+    const { model, ...runtimeOptions } = options;
+    const engine = new WorkerOcrEngine({ model });
     return new ImgTextSelectionRuntime({ ...runtimeOptions, engine });
 }
 
 export { ImgTextSelectionBinding, ImgTextSelectionRuntime } from './runtime';
+export type {
+    ImgTextSelectionContainer,
+    ImgTextSelectionDelegateOptions,
+    ImgTextSelectionDelegation,
+} from './delegation';
 export type { OcrTable } from './table';
 export type {
     OcrBackend,
@@ -25,6 +30,8 @@ export type {
     OcrModelSource,
     OcrResult,
     ImgTextSelectionOptions,
+    ImgTextSelectionAttachOptions,
+    ImgTextSelectionTrigger,
     ImgTextSelectionState,
     ImgTextSelectionTarget,
 } from './runtime';

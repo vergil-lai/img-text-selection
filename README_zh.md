@@ -6,7 +6,7 @@
 
 [English](./README.md) · **简体中文**
 
-> 识别之后，直接选择 —— 让网页图片里的文字可拖选、可复制。
+> 识别之后，直接选择 —— 让网页图片里的文字和表格可拖选、可复制。
 
 img-text-selection 为页面中的 `<img>` 带来与普通文字一致的阅读体验：点击图片后，OCR 在浏览器本地完成，并生成与原图逐行对齐的文字层，之后就可以像选中普通网页文字一样拖选、双击选词、复制图片里的内容。识别全程在浏览器内运行，图片不会上传到任何服务器，无需自建或调用远程 OCR API。
 
@@ -18,7 +18,7 @@ img-text-selection 为页面中的 `<img>` 带来与普通文字一致的阅读�
 - **原生选择体验** — 文字层逐行对齐原图（含倾斜文本行自动旋转），拖选、复制的行为与普通网页文字一致
 - **不阻塞主线程** — 推理流水线在模块 Worker 中运行，页面交互保持流畅
 - **结果缓存** — 按图片地址与原始尺寸复用识别结果，可设置缓存条数和有效期
-- **TypeScript 原生 / Vue 3 指令** — 提供完整类型定义；Vue 项目通过 `v-img-text-selection` 一行接入
+- **TypeScript、Vue 3 和 React** — 提供类型声明、Vue 指令、Composable 和 React Hooks
 
 ## 工作原理
 
@@ -33,6 +33,16 @@ npm install img-text-selection
 ```
 
 主包依赖 `@img-text-selection/model-ppocrv6-tiny`。模型文件保存在 `node_modules` 中，由构建工具生成静态资源。安装时不会写入项目的 `public` 目录。
+
+### AI 编程助手 Skill（可选）
+
+在应用项目中安装 `img-text-selection` Skill，帮助编程助手选择接入方式、保留图片预览并排查 OCR 问题。
+
+```bash
+npx skills add vergil-lai/img-text-selection --skill img-text-selection
+```
+
+Skill 只为编程助手提供接入指导。应用仍需按上方命令安装 npm 包。
 
 ## 快速开始
 
@@ -73,6 +83,28 @@ await binding.activate();
 unsubscribe();
 await runtime.dispose();
 ```
+
+### 手动激活和事件委托
+
+`attach()` 绑定一张原生图片。选择器只取第一个匹配元素，该元素必须是 `img`。`trigger` 优先使用单次绑定的配置，其次使用 runtime 的配置，默认值为 `'click'`。手动模式保留加载和换图处理，点击可留给业务预览。
+
+```ts
+const binding = runtime.attach('#document', { trigger: 'manual' });
+document.querySelector('#extract')?.addEventListener('click', () => void binding.activate());
+document.querySelector('#close')?.addEventListener('click', () => binding.deactivate());
+```
+
+`delegate()` 用一个容器监听静态、动态插入或懒加载的图片。它始终通过点击激活，独立于 runtime 的 `trigger`。默认选择器为 `img`，只处理实际点击到的图片，不阻止默认行为或冒泡。
+
+```ts
+const gallery = runtime.delegate('#article', {
+    selector: 'img:not([data-ocr-ignore])',
+    onError: (error, image) => console.error(image.src, error),
+});
+const off = gallery.subscribe((state, image) => console.log(state.status, image?.src));
+```
+
+空闲时 `state.status` 为 `idle`，`activeImage` 和 `activeBinding` 均为 `null`。订阅会立即返回当前状态，调用 `off()` 取消。`gallery.deactivate()` 关闭当前图层，`gallery.dispose()` 解除监听并释放自己创建的绑定。图片移出容器时也会释放委托创建的绑定。若同一 runtime 已有显式绑定，委托会借用它。要让手动图片只响应按钮，请用选择器排除它。
 
 ### Vue 3 指令
 
@@ -115,11 +147,92 @@ function onStateChange(next: ImgTextSelectionState): void {
 </template>
 ```
 
-指令值可传入 `onStateChange` 与 `onError` 回调；指令只能用于最终挂载为原生 `<img>` 的元素。如需自定义 runtime，可使用 `createImgTextSelectionPlugin({ runtime })` 传入已有实例。
+普通指令用于原生 `img`，支持 `onStateChange` 和 `onError`。第三方组件或动态列表可在外层 HTML 容器使用 `.delegate`，两个回调的第二个参数都是命中的图片。
+
+```vue
+<template>
+    <div v-img-text-selection.delegate="{ selector: 'img' }">
+        <a-image src="/one.png" :preview="false" />
+        <el-image src="/two.png" />
+    </div>
+</template>
+```
+
+### Vue 3 Composables
+
+```vue
+<script setup lang="ts">
+import { useImgTextSelection, useImgTextSelectionDelegate } from 'img-text-selection/vue';
+import 'img-text-selection/style.css';
+
+const { imageRef, state, activate, deactivate } = useImgTextSelection({ trigger: 'manual' });
+const { containerRef, activeImage } = useImgTextSelectionDelegate();
+</script>
+
+<template>
+    <img ref="imageRef" src="/document.png" />
+    <button :disabled="state.status === 'recognizing'" @click="activate">提取文字</button>
+    <button @click="deactivate">关闭</button>
+    <article ref="containerRef"><img src="/one.png" /><img src="/two.png" /></article>
+    <p>{{ activeImage?.alt }}</p>
+</template>
+```
+
+### React 18 / 19
+
+```tsx
+'use client';
+
+import {
+    ImgTextSelectionProvider,
+    useImgTextSelection,
+    useImgTextSelectionDelegate,
+} from 'img-text-selection/react';
+import 'img-text-selection/style.css';
+
+function Gallery() {
+    const { ref, state, activate, deactivate } = useImgTextSelection({ trigger: 'manual' });
+    const gallery = useImgTextSelectionDelegate({ selector: 'img' });
+    return (
+        <>
+            <img ref={ref} src='/document.png' />
+            <button disabled={state.status === 'recognizing'} onClick={activate}>
+                提取文字
+            </button>
+            <button onClick={deactivate}>关闭</button>
+            <div ref={gallery.ref}>
+                <img src='/one.png' />
+                <img src='/two.png' />
+            </div>
+        </>
+    );
+}
+
+export default function App() {
+    return (
+        <ImgTextSelectionProvider options={{ cache: { maxEntries: 50 } }}>
+            <Gallery />
+        </ImgTextSelectionProvider>
+    );
+}
+```
+
+直接使用 `useImgTextSelection()` 即可恢复点击激活。两个框架的单图接口都返回 `binding`，委托接口都返回 `state`、`activeImage`、`activeBinding` 和 `deactivate`。Vue 中的状态和实例为浅层引用。节点替换或卸载时自动清理。
+
+### 实例共享和 SSR
+
+- 仅安装所用框架。Composable 和 Hook 优先使用传入的 `{ runtime }`，其次使用 Vue 插件或最近的 React Provider。两者都可省略，浏览器首次绑定时才创建默认共享实例，最后一个使用者卸载 30 秒后释放。
+- 插件和 Provider 释放自己创建的实例。**所有权变更**：通过 `createImgTextSelectionPlugin({ runtime })` 注入的外部实例现在和 `<ImgTextSelectionProvider runtime={runtime}>` 一样，由调用方负责销毁。Provider 只读取初始 `options`，需要更换配置时更换 `key` 或传入新的实例。
+- Nuxt 和 Next.js 可以在服务端导入模块，渲染时状态为 `idle`，挂载后才绑定 DOM。Next.js App Router 中请在客户端组件调用 Hook。自行创建实例时也请等到客户端挂载。
+- 第三方组件的预览遮罩可能截获点击，外层预览事件也可能与 OCR 同时触发。可关闭预览（如上面的 Ant Design Vue 示例），或对原生图片使用手动模式。Teleport / Portal 渲染到容器外的图片不在委托范围内。
+
+## 图片组件接入
+
+[查看 Vue、React 和图片优化组件接入指南](./guides/integrations_zh.md)。指南涵盖 Next.js `next/image`、Nuxt `<NuxtImg>`、Material UI `CardMedia`、Vuetify、Element Plus、Naive UI、Ant Design Vue、Arco Design Vue、Reka UI、Ant Design 和两个生态的 shadcn 组件。示例说明何时直接绑定图片，何时使用容器委托，以及怎样保留点击预览。
 
 ## 模型选择
 
-两款模型均来自 [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)。省略 `model` 时默认使用本地 PP-OCRv6 Tiny。`model` 接受模型包的默认导出或模型目录 URL。
+两款模型均来自 [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)。省略 `model` 时默认使用本地 `PP-OCRv6 Tiny`。`model` 接受模型包的默认导出或模型目录 URL。
 
 | 模型           | npm 包                                                                                                           | 模型大小 |
 | -------------- | ---------------------------------------------------------------------------------------------------------------- | -------- |
@@ -128,7 +241,7 @@ function onStateChange(next: ImgTextSelectionState): void {
 
 ### 从 CDN 加载模型
 
-只安装主包即可使用 `JSDELIVR_MODELS.ppocrv6Small` 或 `JSDELIVR_MODELS.ppocrv6Tiny`。下面的示例无需安装 Small 模型包，浏览器首次识别时从 jsDelivr 加载 Small，ONNX Runtime 仍由应用提供。
+只安装主包即可使用 `JSDELIVR_MODELS.ppocrv6Small` 或 `JSDELIVR_MODELS.ppocrv6Tiny`。下面的示例无需安装 Small 模型包，浏览器首次识别时从 [jsDelivr](https://www.jsdelivr.com/) 加载 PP-OCRv6 Small，ONNX Runtime 仍由应用提供。
 
 ```ts
 import { createImgTextSelection, JSDELIVR_MODELS } from 'img-text-selection';
@@ -155,7 +268,12 @@ const runtime = createImgTextSelection({ model: small });
 
 ### 混合使用模型包和 URL
 
-`detection` 和 `recognition` 可以分别指定模型包或目录 URL。下面用本地 Tiny 检测文字区域，再用远程 Small 识别文字。字典跟随识别模型。直接导入 Tiny 时，建议将其声明为项目的直接依赖。
+OCR 分两步完成。以一张收据为例，先找出每行文字的位置，再读出每行的内容。
+
+- **文字检测 `detection`** 使用 `det.onnx` 定位文字区域，输出每行的边界框。
+- **文字识别 `recognition`** 使用 `rec.onnx` 读取裁剪后的文字行，再用同一来源的 `dictionary.json` 将预测结果转换为字符。
+
+两个字段都接受模型包的默认导出或目录 URL。下面用本地 Tiny 检测文字，再用远程 Small 识别。直接导入 Tiny 时，建议将其声明为项目的直接依赖。
 
 ```ts
 import { createImgTextSelection, JSDELIVR_MODELS } from 'img-text-selection';
@@ -172,45 +290,40 @@ const runtime = createImgTextSelection({
 
 ### `createImgTextSelection(options?: ImgTextSelectionOptions): ImgTextSelectionRuntime`
 
-创建使用内置 Worker OCR 引擎的运行时实例。每个 runtime 独立缓存识别结果，无参调用使用以下默认值。
+所有选项均可省略。每个实例独立管理 Worker 和结果缓存，首次识别时才启动 Worker。
 
-```typescript
-const runtime = createImgTextSelection({
-    cache: {
-        maxEntries: 100,
-        ttl: 3_600_000,
-    },
-});
-```
+| 参数                | 类型                                                                           | 默认值         | 说明                                                                            |
+| ------------------- | ------------------------------------------------------------------------------ | -------------- | ------------------------------------------------------------------------------- |
+| `trigger`           | `'click' \| 'manual'`                                                          | `'click'`      | 单图的默认激活方式。可用 `attach(target, { trigger })` 覆盖。委托始终响应点击。 |
+| `model`             | `OcrModelSource \| { detection: OcrModelSource, recognition: OcrModelSource }` | 本地 Tiny      | 单个来源同时提供两个阶段。分开指定时必须同时提供以下两个字段。                  |
+| `model.detection`   | `OcrModelSource`                                                               | 分开配置时必填 | 定位文字区域的检测模型。                                                        |
+| `model.recognition` | `OcrModelSource`                                                               | 分开配置时必填 | 将文字区域转换为文本的识别模型及字典。                                          |
+| `cache`             | `{ maxEntries?: number, ttl?: number }`                                        | 见下两项       | 可单独设置任一字段。任一项为 `0` 时关闭结果缓存。                               |
+| `cache.maxEntries`  | `number`                                                                       | `100`          | 条数上限，须为非负安全整数。写满后优先清理过期结果，再淘汰最久未使用的结果。    |
+| `cache.ttl`         | `number`                                                                       | `3_600_000`    | 从写入开始计算的毫秒数，须为非负有限数。命中不续期，过期后下次读取时重新识别。  |
 
-- `maxEntries` 为缓存条数上限，取非负安全整数。写满后优先清理过期结果，仍满时淘汰最久未使用的结果（LRU）。
-- `ttl` 为有效期，单位为毫秒，从识别结果写入时算起，命中不会续期。读取过期结果时会将其删除并重新识别，空闲时不启动定时器。
-- 两项均可单独设置，任一项设为 `0` 即关闭结果缓存。
+`OcrModelSource` 为模型包的默认导出或模型目录地址。可用 HTTP(S) URL 或以 `/`、`./`、`../` 开头的路径。相对路径按页面基准地址解析。跨域模型服务器需允许应用通过 CORS 读取文件。ONNX Runtime 随主包提供，切换模型不会改变其加载位置。
 
-#### 自定义 ONNX Runtime 资源目录
-
-`assetBaseUrl` 只控制 ONNX Runtime 的加载位置，模型和字典始终由 `model` 决定。默认使用主包内的运行时。自托管时，将主包的 `dist/assets/ort/` 复制到资源根目录下的 `ort/`，再将 `assetBaseUrl` 指向它的父目录。
+下例显式配置默认行为。也可以直接调用 `createImgTextSelection()`。
 
 ```ts
-import { createImgTextSelection, JSDELIVR_MODELS } from 'img-text-selection';
+import { createImgTextSelection } from 'img-text-selection';
+import tiny from '@img-text-selection/model-ppocrv6-tiny';
 
 const runtime = createImgTextSelection({
-    model: JSDELIVR_MODELS.ppocrv6Small,
-    assetBaseUrl: 'https://cdn.example.com/ocr/v1/',
+    trigger: 'click',
+    model: tiny,
+    cache: { maxEntries: 100, ttl: 3_600_000 },
 });
 ```
-
-也可以传入站内路径（如 `/ocr/`）或相对于页面基准地址的路径。末尾的斜杠可省略。Vue 项目可用 `createImgTextSelectionPlugin({ runtime })` 传入配置好的实例。
-
-- 请使用可信的资源地址。跨域托管模型或运行时时，各资源服务器应通过 CORS 允许应用访问对应文件。为 `.mjs` 和 `.wasm` 分别设置 `text/javascript` 和 `application/wasm`。
-- 建议使用带版本号的目录并启用长期 HTTP 缓存。升级时同步更新资源与路径，确保 [ONNX Runtime 的脚本和 WASM 来自同一次构建](https://onnxruntime.ai/docs/tutorials/web/env-flags-and-session-options.html#envwasmwasmpaths)。
 
 ### `ImgTextSelectionRuntime`
 
-| 成员                                                                  | 说明                                                                                                  |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `attach(target: HTMLImageElement \| string): ImgTextSelectionBinding` | 绑定一张图片；目标可传元素或任意 CSS 选择器（匹配首个 `<img>`），可绑定多张，同一时刻仅一张处于激活态 |
-| `dispose(): Promise<void>`                                            | 释放所有绑定、清空结果缓存并终止 Worker                                                               |
+| 成员                                                        | 说明                                                            |
+| ----------------------------------------------------------- | --------------------------------------------------------------- |
+| `attach(target, options?): ImgTextSelectionBinding`         | 绑定单张原生图片，同一 runtime 同时只激活一张图片               |
+| `delegate(container, options?): ImgTextSelectionDelegation` | 传入 HTML 容器或选择器，支持 selector、onStateChange 和 onError |
+| `dispose(): Promise<void>`                                  | 释放所有委托和绑定，清空缓存并终止 Worker                       |
 
 #### 读取整图、全文和表格
 

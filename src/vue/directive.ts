@@ -1,12 +1,14 @@
-import { createImgTextSelection } from '../index';
+import { runtimeScope } from '../shared-runtime';
+import type { RuntimeSource } from '../shared-runtime';
+import type { ImgTextSelectionDelegateOptions } from '../delegation';
 import type {
-    ImgTextSelectionBinding,
+    ImgTextSelectionAttachOptions,
     ImgTextSelectionRuntime,
     ImgTextSelectionState,
 } from '../runtime';
-import type { App, Directive, Plugin } from 'vue';
+import type { Directive, DirectiveBinding, InjectionKey, Plugin } from 'vue';
 
-export interface ImgTextSelectionDirectiveValue {
+export interface ImgTextSelectionDirectiveValue extends ImgTextSelectionAttachOptions {
     onStateChange?: (state: ImgTextSelectionState) => void;
     onError?: (error: unknown) => void;
 }
@@ -15,34 +17,66 @@ export interface VueImgTextSelectionOptions {
     runtime?: ImgTextSelectionRuntime;
 }
 
+export const runtimeKey: InjectionKey<RuntimeSource> = Symbol('img-text-selection');
+
+type Value = ImgTextSelectionDirectiveValue | ImgTextSelectionDelegateOptions | undefined;
+
 interface BindingRecord {
-    binding: ImgTextSelectionBinding;
-    unsubscribe: () => void;
+    delegate: boolean;
+    setting: string | undefined;
+    value: Value;
+    dispose: () => void;
 }
 
-function createDirective(
-    runtime: ImgTextSelectionRuntime,
-): Directive<HTMLElement, ImgTextSelectionDirectiveValue | undefined> {
+function createDirective(getRuntime: () => ImgTextSelectionRuntime): Directive<HTMLElement, Value> {
     const records = new WeakMap<HTMLElement, BindingRecord>();
 
-    return {
-        mounted(element, directiveBinding) {
-            if (!(element instanceof HTMLImageElement)) {
-                console.warn('[img-text-selection] v-img-text-selection 只能用于原生 <img> 元素。');
-                return;
-            }
-            const binding = runtime.attach(element);
-            const unsubscribe = binding.subscribe((state) => {
-                directiveBinding.value?.onStateChange?.(state);
-                if (state.status === 'error') directiveBinding.value?.onError?.(state.error);
+    function update(element: HTMLElement, { value, modifiers }: DirectiveBinding<Value>) {
+        const delegate = !!modifiers.delegate;
+        const selector = value && 'selector' in value ? value.selector : undefined;
+        const trigger = value && 'trigger' in value ? value.trigger : undefined;
+        const setting = delegate ? (selector ?? 'img') : trigger;
+        const previous = records.get(element);
+        if (previous && previous.delegate === delegate && previous.setting === setting) {
+            previous.value = value;
+            return;
+        }
+        previous?.dispose();
+        records.delete(element);
+        const record: BindingRecord = { delegate, setting, value, dispose() {} };
+        if (delegate) {
+            const delegation = getRuntime().delegate(element, {
+                selector: selector ?? 'img',
+                onStateChange: (state, image) => record.value?.onStateChange?.(state, image),
+                onError: (error, image) => record.value?.onError?.(error, image),
             });
-            records.set(element, { binding, unsubscribe });
-        },
+            record.dispose = () => delegation.dispose();
+        } else if (element instanceof HTMLImageElement) {
+            const runtime = getRuntime();
+            const binding = trigger
+                ? runtime.attach(element, { trigger })
+                : runtime.attach(element);
+            const unsubscribe = binding.subscribe((state) => {
+                const callbacks = record.value as ImgTextSelectionDirectiveValue | undefined;
+                callbacks?.onStateChange?.(state);
+                if (state.status === 'error') callbacks?.onError?.(state.error);
+            });
+            record.dispose = () => {
+                unsubscribe();
+                binding.dispose();
+            };
+        } else {
+            console.warn('[img-text-selection] v-img-text-selection 只能用于原生 <img> 元素。');
+            return;
+        }
+        records.set(element, record);
+    }
+
+    return {
+        mounted: update,
+        updated: update,
         unmounted(element) {
-            const record = records.get(element);
-            if (!record) return;
-            record.unsubscribe();
-            record.binding.dispose();
+            records.get(element)?.dispose();
             records.delete(element);
         },
     };
@@ -50,10 +84,14 @@ function createDirective(
 
 export function createImgTextSelectionPlugin(options: VueImgTextSelectionOptions = {}): Plugin {
     return {
-        install(app: App) {
-            const runtime = options.runtime ?? createImgTextSelection();
-            app.directive('img-text-selection', createDirective(runtime));
-            app.onUnmount(() => void runtime.dispose());
+        install(app) {
+            const source = options.runtime ?? runtimeScope();
+            app.provide(runtimeKey, source);
+            app.directive(
+                'img-text-selection',
+                createDirective(() => ('get' in source ? source.get() : source)),
+            );
+            if ('get' in source) app.onUnmount(source.dispose);
         },
     };
 }

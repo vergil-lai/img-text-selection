@@ -1,4 +1,10 @@
 import { formatTable, writeClipboard } from './clipboard';
+import { createDelegation } from './delegation';
+import type {
+    ImgTextSelectionContainer,
+    ImgTextSelectionDelegateOptions,
+    ImgTextSelectionDelegation,
+} from './delegation';
 import { calculateImageContentRect } from './image-geometry';
 import { SelectionGesture } from './selection-gesture';
 import { contentBlocks } from './table';
@@ -44,11 +50,16 @@ export type OcrModel = typeof import('@img-text-selection/model-ppocrv6-tiny').d
 /** 模型包的默认导出或包含模型和字典的目录 URL。 */
 export type OcrModelSource = OcrModel | string;
 
-export interface ImgTextSelectionOptions {
+export type ImgTextSelectionTrigger = 'click' | 'manual';
+
+export interface ImgTextSelectionAttachOptions {
+    /** 默认点击激活。manual 仅通过 activate() 激活单图绑定。 */
+    trigger?: ImgTextSelectionTrigger;
+}
+
+export interface ImgTextSelectionOptions extends ImgTextSelectionAttachOptions {
     /** 默认使用 PP-OCRv6 Tiny。分开指定时，字典跟随识别模型。 */
     model?: OcrModelSource | { detection: OcrModelSource; recognition: OcrModelSource };
-    /** ONNX Runtime 的资源根目录（含 ort/），默认使用主包内的运行时。 */
-    assetBaseUrl?: string;
     cache?: {
         /** 最多缓存的识别结果数，默认 100，设为 0 关闭缓存。 */
         maxEntries?: number;
@@ -57,7 +68,7 @@ export interface ImgTextSelectionOptions {
     };
 }
 
-interface RuntimeOptions extends Pick<ImgTextSelectionOptions, 'cache'> {
+interface RuntimeOptions extends Pick<ImgTextSelectionOptions, 'cache' | 'trigger'> {
     engine: OcrEngine;
 }
 
@@ -191,9 +202,10 @@ export class ImgTextSelectionBinding {
     constructor(
         private readonly runtime: ImgTextSelectionRuntime,
         readonly image: HTMLImageElement,
+        private readonly trigger: ImgTextSelectionTrigger = 'click',
     ) {
         this.#identity = identityOf(image);
-        image.addEventListener('click', this.#handleClick);
+        if (trigger === 'click') image.addEventListener('click', this.#handleClick);
         image.addEventListener('load', this.#handleLoad);
     }
 
@@ -256,7 +268,7 @@ export class ImgTextSelectionBinding {
         if (this.#disposed) return;
         this.deactivate();
         this.#disposed = true;
-        this.image.removeEventListener('click', this.#handleClick);
+        if (this.trigger === 'click') this.image.removeEventListener('click', this.#handleClick);
         this.image.removeEventListener('load', this.#handleLoad);
         this.#setState({ status: 'disposed' });
         this.#subscribers.clear();
@@ -419,6 +431,9 @@ export class ImgTextSelectionBinding {
 /** 协调多个图片绑定、OCR 缓存及共享引擎的运行时。 */
 export class ImgTextSelectionRuntime {
     readonly #engine: OcrEngine;
+    readonly #trigger: ImgTextSelectionTrigger;
+    readonly #delegations = new Set<ReturnType<typeof createDelegation>>();
+    readonly #owners = new Map<ImgTextSelectionBinding, ImgTextSelectionDelegation>();
     readonly #bindings = new Map<HTMLImageElement, Set<ImgTextSelectionBinding>>();
     #removalObserver: MutationObserver | undefined;
     readonly #cache = new Map<string, { result: OcrResult; expiresAt: number }>();
@@ -430,6 +445,7 @@ export class ImgTextSelectionRuntime {
 
     constructor(options: RuntimeOptions) {
         this.#engine = options.engine;
+        this.#trigger = options.trigger ?? 'click';
         this.#maxEntries = options.cache?.maxEntries ?? 100;
         this.#ttl = options.cache?.ttl ?? 3_600_000;
         if (!Number.isSafeInteger(this.#maxEntries) || this.#maxEntries < 0) {
@@ -440,15 +456,62 @@ export class ImgTextSelectionRuntime {
         }
     }
 
+    get disposed(): boolean {
+        return this.#disposed;
+    }
+
+    /** 委托始终由容器点击触发，不继承单图的 trigger。 */
+    delegate(
+        target: ImgTextSelectionContainer,
+        options: ImgTextSelectionDelegateOptions = {},
+    ): ImgTextSelectionDelegation {
+        if (this.#disposed) throw new Error('OCR runtime has been disposed');
+        const delegation = createDelegation(
+            target,
+            options,
+            (image) => this.#bindingFor(image, delegation),
+            () => {
+                this.#delegations.delete(delegation);
+                for (const [binding, owner] of this.#owners) {
+                    if (owner === delegation) binding.dispose();
+                }
+            },
+        );
+        this.#delegations.add(delegation);
+        return delegation;
+    }
+
+    #bindingFor(
+        image: HTMLImageElement,
+        delegation: ImgTextSelectionDelegation,
+    ): ImgTextSelectionBinding {
+        // 显式 attach 的绑定由调用方管理，委托只借用，不接管其生命周期。
+        if (this.#active?.image === image && !this.#owners.has(this.#active)) return this.#active;
+        let owned: ImgTextSelectionBinding | undefined;
+        for (const binding of this.#bindings.get(image) ?? []) {
+            const owner = this.#owners.get(binding);
+            if (!owner) return binding;
+            if (owner === delegation) owned = binding;
+            else binding.dispose();
+        }
+        if (owned) return owned;
+        const binding = this.attach(image, { trigger: 'manual' });
+        this.#owners.set(binding, delegation);
+        return binding;
+    }
+
     /** 为图片创建独立的 OCR 绑定；目标可传图片元素或 CSS 选择器。 */
-    attach(target: ImgTextSelectionTarget): ImgTextSelectionBinding {
+    attach(
+        target: ImgTextSelectionTarget,
+        options: ImgTextSelectionAttachOptions = {},
+    ): ImgTextSelectionBinding {
         if (this.#disposed) throw new Error('OCR runtime has been disposed');
         const image = resolveImage(target);
         if (this.#bindings.size === 0) {
             this.#removalObserver ??= new MutationObserver(this.#handleRemovals);
             this.#removalObserver.observe(document, { childList: true, subtree: true });
         }
-        const binding = new ImgTextSelectionBinding(this, image);
+        const binding = new ImgTextSelectionBinding(this, image, options.trigger ?? this.#trigger);
         const bindings = this.#bindings.get(image) ?? new Set<ImgTextSelectionBinding>();
         bindings.add(binding);
         this.#bindings.set(image, bindings);
@@ -456,6 +519,12 @@ export class ImgTextSelectionRuntime {
     }
 
     readonly #handleRemovals = (records: MutationRecord[]): void => {
+        if (!records.some((record) => record.removedNodes.length)) return;
+        // 移到容器外的图片仍可能连接到 document，复用移除观察器清理已命中的图片。
+        for (const [binding, owner] of this.#owners) {
+            if (!owner.container.contains(binding.image)) binding.dispose();
+        }
+        for (const delegation of this.#delegations) delegation.releaseMovedImage();
         for (const record of records) {
             for (const node of record.removedNodes) {
                 // 同一轮 DOM 更新中被移动或重新挂载的节点仍保留绑定。
@@ -574,6 +643,7 @@ export class ImgTextSelectionRuntime {
 
     /** 移除已销毁的图片绑定及其激活引用。 */
     detach(binding: ImgTextSelectionBinding): void {
+        this.#owners.delete(binding);
         const bindings = this.#bindings.get(binding.image);
         bindings?.delete(binding);
         if (bindings?.size === 0) this.#bindings.delete(binding.image);
@@ -585,6 +655,7 @@ export class ImgTextSelectionRuntime {
     async dispose(): Promise<void> {
         if (this.#disposed) return;
         this.#disposed = true;
+        for (const delegation of this.#delegations) delegation.dispose();
         for (const image of this.#bindings.keys()) this.#disposeImage(image);
         this.#cache.clear();
         this.#pending.clear();

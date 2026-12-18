@@ -1,6 +1,8 @@
+/// <reference types="vite/client" />
 import tinyPackage from '../runtime-assets/tiny/package.json';
 import smallPackage from '../runtime-assets/small/package.json';
 import tiny from '@img-text-selection/model-ppocrv6-tiny';
+import workerUrl from './ocr.worker.ts?worker&url';
 import type {
     OcrEngine,
     OcrModel,
@@ -15,7 +17,6 @@ type ImageReader = (image: HTMLImageElement) => Promise<ArrayBuffer>;
 
 interface WorkerEngineOptions {
     model?: ImgTextSelectionOptions['model'];
-    assetBaseUrl?: string | undefined;
     workerFactory?: WorkerFactory;
     readImage?: ImageReader;
 }
@@ -60,27 +61,6 @@ function modelFiles(source: OcrModelSource): ModelFiles {
     };
 }
 
-/** 在页面中解析相对路径，避免 Worker 按自身脚本地址解析。 */
-function resolveAssets(
-    assetBaseUrl: string | undefined,
-    detection: ModelFiles,
-    recognition: ModelFiles,
-): OcrWorkerAssets {
-    const base = assetBaseUrl ? new URL(assetBaseUrl, document.baseURI) : undefined;
-    if (base && !base.pathname.endsWith('/')) base.pathname += '/';
-    return {
-        detection: detection.det,
-        recognition: recognition.rec,
-        dictionary: recognition.dictionary,
-        wasm: base
-            ? new URL('ort/ort-wasm-simd-threaded.asyncify.wasm', base).href
-            : bundledOrt.wasm,
-        wasmModule: base
-            ? new URL('ort/ort-wasm-simd-threaded.asyncify.mjs', base).href
-            : bundledOrt.wasmModule,
-    };
-}
-
 /** 读取图片源字节并遵循图片元素声明的跨域凭据策略。 */
 async function readImageBytes(image: HTMLImageElement): Promise<ArrayBuffer> {
     const source = image.currentSrc || image.src;
@@ -93,14 +73,12 @@ async function readImageBytes(image: HTMLImageElement): Promise<ArrayBuffer> {
 }
 
 function defaultWorkerFactory(): Worker {
-    return new Worker(new URL('./ocr.worker.ts', import.meta.url), { type: 'module' });
+    return new Worker(workerUrl, { type: 'module' });
 }
 
 /** 通过模块 Worker 执行 OCR，并管理在途任务与 Worker 生命周期。 */
 export class WorkerOcrEngine implements OcrEngine {
-    readonly #assetBaseUrl: string | undefined;
-    readonly #detection: ModelFiles;
-    readonly #recognition: ModelFiles;
+    readonly #assets: OcrWorkerAssets;
     readonly #workerFactory: WorkerFactory;
     readonly #readImage: ImageReader;
     readonly #pending = new Map<string, PendingTask>();
@@ -110,9 +88,14 @@ export class WorkerOcrEngine implements OcrEngine {
     constructor(options: WorkerEngineOptions = {}) {
         const { model = tiny } = options;
         const mixed = typeof model === 'object' && 'detection' in model;
-        this.#detection = modelFiles(mixed ? model.detection : model);
-        this.#recognition = mixed ? modelFiles(model.recognition) : this.#detection;
-        this.#assetBaseUrl = options.assetBaseUrl;
+        const detection = modelFiles(mixed ? model.detection : model);
+        const recognition = mixed ? modelFiles(model.recognition) : detection;
+        this.#assets = {
+            detection: detection.det,
+            recognition: recognition.rec,
+            dictionary: recognition.dictionary,
+            ...bundledOrt,
+        };
         this.#workerFactory = options.workerFactory ?? defaultWorkerFactory;
         this.#readImage = options.readImage ?? readImageBytes;
     }
@@ -128,7 +111,7 @@ export class WorkerOcrEngine implements OcrEngine {
             type: 'recognize',
             taskId,
             image: bytes,
-            assets: resolveAssets(this.#assetBaseUrl, this.#detection, this.#recognition),
+            assets: this.#assets,
         };
         return new Promise<OcrResult>((resolve, reject) => {
             this.#pending.set(taskId, { resolve, reject });

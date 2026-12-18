@@ -1,0 +1,4 @@
+interface:
+    display_name: 'img-text-selection'
+    short_description: 'Integrate browser OCR, text selection and table copying'
+    default_prompt: 'Use $img-text-selection to add selectable image text to this app while preserving its existing preview behavior.'

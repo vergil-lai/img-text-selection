@@ -4,14 +4,25 @@ import {
     createImgTextSelection,
     ImgTextSelectionRuntime,
     type ImgTextSelectionTarget,
+    type ImgTextSelectionOptions,
+    type ImgTextSelectionAttachOptions,
 } from '../src/index';
 
 describe('createImgTextSelection', () => {
+    test('exposes only trigger, model and cache options', () => {
+        expectTypeOf<keyof ImgTextSelectionOptions>().toEqualTypeOf<
+            'trigger' | 'model' | 'cache'
+        >();
+    });
+
     test('creates a runtime without external asset configuration', async () => {
         const runtime = createImgTextSelection();
 
         expect(runtime).toBeInstanceOf(ImgTextSelectionRuntime);
-        expectTypeOf(runtime.attach).parameters.toEqualTypeOf<[ImgTextSelectionTarget]>();
+        expectTypeOf(runtime.attach).toBeCallableWith('img' as ImgTextSelectionTarget);
+        expectTypeOf(runtime.attach).toBeCallableWith('img', {
+            trigger: 'manual',
+        } satisfies ImgTextSelectionAttachOptions);
 
         await runtime.dispose();
     });

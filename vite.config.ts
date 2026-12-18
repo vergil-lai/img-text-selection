@@ -49,14 +49,15 @@ export default defineConfig({
         lib: {
             entry: {
                 index: resolve(import.meta.dirname, 'src/index.ts'),
-                'vue/directive': resolve(import.meta.dirname, 'src/vue/directive.ts'),
+                'vue/index': resolve(import.meta.dirname, 'src/vue/index.ts'),
+                'react/index': resolve(import.meta.dirname, 'src/react/index.ts'),
             },
             formats: ['es'],
             fileName: (_format, entryName) => `${entryName}.js`,
             cssFileName: 'index',
         },
         rolldownOptions: {
-            external: ['vue', '@img-text-selection/model-ppocrv6-tiny'],
+            external: ['vue', /^react(?:\/.*)?$/, '@img-text-selection/model-ppocrv6-tiny'],
         },
         sourcemap: true,
         minify: false,

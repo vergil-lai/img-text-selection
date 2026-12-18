@@ -18,7 +18,7 @@
 - **Native text selection.** Each line follows the position and angle of the text in the image, including tilted lines.
 - **Background recognition.** A Web Worker runs inference so the page stays responsive.
 - **Configurable caching.** Reuse results by image URL and intrinsic dimensions. Set the maximum number of entries and their lifetime.
-- **TypeScript and Vue 3 support.** The package ships with type definitions and a `v-img-text-selection` directive.
+- **TypeScript, Vue 3 and React.** Includes types, Vue directives, composables and React hooks.
 
 ## How it works
 
@@ -33,6 +33,16 @@ npm install img-text-selection
 ```
 
 The main package depends on `@img-text-selection/model-ppocrv6-tiny`. Your bundler emits the model assets from `node_modules`. Installation leaves your project’s `public` directory untouched.
+
+### Optional skill for AI coding agents
+
+Install the `img-text-selection` skill in your app to help your agent choose an integration, preserve image previews and troubleshoot OCR.
+
+```bash
+npx skills add vergil-lai/img-text-selection --skill img-text-selection
+```
+
+The skill provides instructions for your agent. Install the npm package separately as shown above.
 
 ## Quick start
 
@@ -73,6 +83,28 @@ await binding.activate();
 unsubscribe();
 await runtime.dispose();
 ```
+
+### Manual activation and event delegation
+
+`attach()` binds one native image. A selector uses only the first match, which must be an `img`. The binding's `trigger` overrides the runtime setting, which defaults to `'click'`. Manual mode keeps load and source-change handling and leaves clicks available for previews.
+
+```ts
+const binding = runtime.attach('#document', { trigger: 'manual' });
+document.querySelector('#extract')?.addEventListener('click', () => void binding.activate());
+document.querySelector('#close')?.addEventListener('click', () => binding.deactivate());
+```
+
+Use `delegate()` for static, dynamically inserted or lazy-loaded images in a container. It always activates on click, independently of the runtime's `trigger`. The selector defaults to `img`. Only direct image hits count. Events keep their default behavior and bubble normally.
+
+```ts
+const gallery = runtime.delegate('#article', {
+    selector: 'img:not([data-ocr-ignore])',
+    onError: (error, image) => console.error(image.src, error),
+});
+const off = gallery.subscribe((state, image) => console.log(state.status, image?.src));
+```
+
+While idle, `state.status` is `idle` and both `activeImage` and `activeBinding` are `null`. Subscribers receive the current state immediately. Call `off()` to unsubscribe, `gallery.deactivate()` to close the layer and `gallery.dispose()` to remove the listener and release owned bindings. Delegated bindings are also released when images leave the container. A delegation borrows existing explicit bindings in the same runtime. Exclude manual images from the selector for button-only activation.
 
 ### Vue 3 directive
 
@@ -115,7 +147,88 @@ function onStateChange(next: ImgTextSelectionState): void {
 </template>
 ```
 
-The directive accepts `onStateChange` and `onError` callbacks. Its target must render as a native `<img>`. To reuse an existing runtime, pass it to `createImgTextSelectionPlugin({ runtime })`.
+The plain directive targets a native `img` and accepts `onStateChange` and `onError`. For third-party components or dynamic lists, put `.delegate` on an HTML wrapper. Both callbacks receive the image as their second argument.
+
+```vue
+<template>
+    <div v-img-text-selection.delegate="{ selector: 'img' }">
+        <a-image src="/one.png" :preview="false" />
+        <el-image src="/two.png" />
+    </div>
+</template>
+```
+
+### Vue 3 Composables
+
+```vue
+<script setup lang="ts">
+import { useImgTextSelection, useImgTextSelectionDelegate } from 'img-text-selection/vue';
+import 'img-text-selection/style.css';
+
+const { imageRef, state, activate, deactivate } = useImgTextSelection({ trigger: 'manual' });
+const { containerRef, activeImage } = useImgTextSelectionDelegate();
+</script>
+
+<template>
+    <img ref="imageRef" src="/document.png" />
+    <button :disabled="state.status === 'recognizing'" @click="activate">Extract text</button>
+    <button @click="deactivate">Close</button>
+    <article ref="containerRef"><img src="/one.png" /><img src="/two.png" /></article>
+    <p>{{ activeImage?.alt }}</p>
+</template>
+```
+
+### React 18 / 19
+
+```tsx
+'use client';
+
+import {
+    ImgTextSelectionProvider,
+    useImgTextSelection,
+    useImgTextSelectionDelegate,
+} from 'img-text-selection/react';
+import 'img-text-selection/style.css';
+
+function Gallery() {
+    const { ref, state, activate, deactivate } = useImgTextSelection({ trigger: 'manual' });
+    const gallery = useImgTextSelectionDelegate({ selector: 'img' });
+    return (
+        <>
+            <img ref={ref} src='/document.png' />
+            <button disabled={state.status === 'recognizing'} onClick={activate}>
+                Extract text
+            </button>
+            <button onClick={deactivate}>Close</button>
+            <div ref={gallery.ref}>
+                <img src='/one.png' />
+                <img src='/two.png' />
+            </div>
+        </>
+    );
+}
+
+export default function App() {
+    return (
+        <ImgTextSelectionProvider options={{ cache: { maxEntries: 50 } }}>
+            <Gallery />
+        </ImgTextSelectionProvider>
+    );
+}
+```
+
+Call `useImgTextSelection()` without options for click activation. Both frameworks expose `binding` for a single image and `state`, `activeImage`, `activeBinding` and `deactivate` for a delegation. Vue exposes state and instances as shallow refs. Both adapters clean up when nodes change or unmount.
+
+### Sharing runtimes and SSR
+
+- Install only the framework you use. Composables and hooks prefer an explicit `{ runtime }`, then the Vue plugin or nearest React provider. Both wrappers are optional. The browser creates a shared fallback on first binding and releases it 30 seconds after the last user unmounts.
+- The plugin and provider dispose of runtimes they create. **Ownership change.** Callers now retain responsibility for disposing of an external runtime passed to `createImgTextSelectionPlugin({ runtime })`, just as with `<ImgTextSelectionProvider runtime={runtime}>`. The provider reads initial `options` only. Change its `key` or pass a new runtime to reconfigure it.
+- Nuxt and Next.js can import the modules during SSR. State starts at `idle` and DOM binding happens after mount. Call hooks in a client component with Next.js App Router. Create any custom runtime on the client after mount.
+- A third-party preview mask can intercept clicks, and a wrapper's preview handler can run alongside OCR. Disable previews as in the Ant Design Vue example above, or use manual activation on a native image. Images rendered outside the container through Teleport or a portal are outside its scope.
+
+## Image component integrations
+
+[See the Vue, React and optimized image guide](./guides/integrations.md) for Next.js `next/image`, Nuxt `<NuxtImg>`, Material UI `CardMedia`, Vuetify, Element Plus, Naive UI, Ant Design Vue, Arco Design Vue, Reka UI, Ant Design and both shadcn variants. Learn when to bind an image directly, when to delegate to a wrapper and how to keep click-to-preview.
 
 ## Model selection
 
@@ -155,7 +268,12 @@ const runtime = createImgTextSelection({ model: small });
 
 ### Combine model packages and URLs
 
-`detection` and `recognition` each accept a model package or a directory URL. This example detects text regions with local Tiny and recognizes text with remote Small. The dictionary follows the recognition model. Declare Tiny as a direct dependency if you import it in your app.
+OCR runs in two stages. On a receipt, the first stage finds each line and the second reads what it says.
+
+- **Text detection (`detection`)** uses `det.onnx` to locate text and produce bounding boxes for the lines.
+- **Text recognition (`recognition`)** reads the cropped lines with `rec.onnx` and decodes the predictions into characters using `dictionary.json` from the same source.
+
+Each field accepts a model package’s default export or a directory URL. This example detects text with local Tiny and reads it with remote Small. Declare Tiny as a direct dependency if you import it in your app.
 
 ```ts
 import { createImgTextSelection, JSDELIVR_MODELS } from 'img-text-selection';
@@ -172,45 +290,40 @@ The browser requests only the selected model files. Loading Small by URL keeps i
 
 ### `createImgTextSelection(options?: ImgTextSelectionOptions): ImgTextSelectionRuntime`
 
-Creates a runtime with the built-in OCR worker. Each runtime has its own result cache. The following example shows the defaults.
+All options are optional. Each runtime owns its worker and result cache. The worker starts on the first recognition request.
 
-```typescript
-const runtime = createImgTextSelection({
-    cache: {
-        maxEntries: 100,
-        ttl: 3_600_000,
-    },
-});
-```
+| Option              | Type                                                                           | Default             | Description                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------ | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `trigger`           | `'click' \| 'manual'`                                                          | `'click'`           | Default activation for one image. Override it with `attach(target, { trigger })`. Delegation always responds to clicks.               |
+| `model`             | `OcrModelSource \| { detection: OcrModelSource, recognition: OcrModelSource }` | Local Tiny          | One source supplies both stages. To mix sources, provide both fields below.                                                           |
+| `model.detection`   | `OcrModelSource`                                                               | Required when split | Model that locates text regions.                                                                                                      |
+| `model.recognition` | `OcrModelSource`                                                               | Required when split | Model and dictionary that convert regions into text.                                                                                  |
+| `cache`             | `{ maxEntries?: number, ttl?: number }`                                        | See below           | Set either field independently. Setting either to `0` disables result caching.                                                        |
+| `cache.maxEntries`  | `number`                                                                       | `100`               | Nonnegative safe integer. At capacity the runtime discards expired entries first, then the least recently used entry.                 |
+| `cache.ttl`         | `number`                                                                       | `3_600_000`         | Nonnegative finite lifetime in milliseconds from insertion. Hits do not extend it. The next read after expiry runs recognition again. |
 
-- `maxEntries` sets the maximum entry count and must be a nonnegative safe integer. When the cache fills up, the runtime removes expired entries first, then evicts the least recently used entry if necessary.
-- `ttl` sets the lifetime in milliseconds from the time the result enters the cache. Cache hits do not extend it. Reading an expired entry removes it and triggers recognition again. No timer runs while the cache is idle.
-- You can set either option independently. Set either to `0` to disable result caching.
+`OcrModelSource` is a model package’s default export or a model directory. Use an HTTP(S) URL or a path starting with `/`, `./` or `../`. Relative paths resolve against the page’s base URL. Cross-origin model hosts must allow reads via CORS. ONNX Runtime ships with the main package and keeps the same location when you switch models.
 
-#### Host ONNX Runtime separately
-
-`assetBaseUrl` controls only ONNX Runtime. `model` determines the model and dictionary URLs. By default, the app uses the bundled runtime. To host it separately, copy `dist/assets/ort/` from the main package to `ort/` under your asset root. Set `assetBaseUrl` to the parent of `ort/`.
+The following configuration is equivalent to calling `createImgTextSelection()`.
 
 ```ts
-import { createImgTextSelection, JSDELIVR_MODELS } from 'img-text-selection';
+import { createImgTextSelection } from 'img-text-selection';
+import tiny from '@img-text-selection/model-ppocrv6-tiny';
 
 const runtime = createImgTextSelection({
-    model: JSDELIVR_MODELS.ppocrv6Small,
-    assetBaseUrl: 'https://cdn.example.com/ocr/v1/',
+    trigger: 'click',
+    model: tiny,
+    cache: { maxEntries: 100, ttl: 3_600_000 },
 });
 ```
-
-You can also use a root-relative path such as `/ocr/` or a path relative to the page’s base URL. The trailing slash is optional. In Vue, pass the configured runtime to `createImgTextSelectionPlugin({ runtime })`.
-
-- Use trusted hosts. For cross-origin requests, configure CORS on each model or runtime host to allow your app’s origin. Serve `.mjs` as `text/javascript` and `.wasm` as `application/wasm`.
-- Use a versioned directory with long-lived HTTP caching. When upgrading, update both the files and the URL so that the [ONNX Runtime script and WASM binary come from the same build](https://onnxruntime.ai/docs/tutorials/web/env-flags-and-session-options.html#envwasmwasmpaths).
 
 ### `ImgTextSelectionRuntime`
 
-| Member                                                                | Description                                                                                                                                  |
-| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `attach(target: HTMLImageElement \| string): ImgTextSelectionBinding` | Bind an image element or a CSS selector whose first match is an `<img>`. You can bind multiple images, but only one can be active at a time. |
-| `dispose(): Promise<void>`                                            | Release all bindings, clear the cache, and terminate the worker.                                                                             |
+| Member                                                      | Description                                                                              |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `attach(target, options?): ImgTextSelectionBinding`         | Bind one native image. Only one image per runtime can be active.                         |
+| `delegate(container, options?): ImgTextSelectionDelegation` | Pass an HTML container or selector. Options include selector, onStateChange and onError. |
+| `dispose(): Promise<void>`                                  | Release all delegations and bindings, clear the cache and terminate the worker.          |
 
 #### Read the whole image, plain text or tables
 
