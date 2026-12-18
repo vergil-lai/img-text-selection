@@ -120,7 +120,7 @@ function renderStatus() {
     const state = binding.state;
     status.setAttribute('data-state', state.status);
     if (state.status === 'recognizing') {
-        const size = small.checked ? 53 : 29;
+        const size = small.checked ? 57 : 33;
         status.textContent = zh
             ? `正在识别… 首次需加载约 ${size} MiB 资源`
             : `Recognizing text… About ${size} MiB on first use`;
