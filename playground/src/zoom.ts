@@ -50,7 +50,7 @@ export function setupZoom(image: HTMLImageElement) {
         const target = event.target;
         if (
             target === image ||
-            (target instanceof Element && target.closest('.ocr-select-text-layer'))
+            (target instanceof Element && target.closest('.img-text-selection-text-layer'))
         )
             open();
     });

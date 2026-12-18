@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { OcrSelectRuntime } from '../src/runtime';
+import { ImgTextSelectionRuntime } from '../src/runtime';
 import type { OcrLine, OcrResult } from '../src/runtime';
 import { detectTables } from '../src/table';
 
@@ -86,7 +86,7 @@ function setup(tables = [table], ocrLines = lines) {
     document.body.append(image);
     const result: OcrResult = { width: 320, height: 120, lines: ocrLines, tables, backend: 'wasm' };
     const recognize = vi.fn(async () => result);
-    const runtime = new OcrSelectRuntime({ engine: { recognize, dispose: vi.fn() } });
+    const runtime = new ImgTextSelectionRuntime({ engine: { recognize, dispose: vi.fn() } });
     return { runtime, image, recognize };
 }
 
@@ -234,7 +234,7 @@ test('reads without activation, shares recognition with activation and isolates 
             ['', '<&', ''],
         ],
     ]);
-    expect(document.querySelector('.ocr-select-host')).toBeNull();
+    expect(document.querySelector('.img-text-selection-host')).toBeNull();
     await runtime.attach(image).activate();
     expect(recognize).toHaveBeenCalledTimes(1);
     await runtime.dispose();
@@ -252,7 +252,7 @@ test('returns no tables for ordinary text and retries after a failed recognition
 test('reverse drag on a scaled layer copies TSV and escaped HTML, then clears outside the grid', async () => {
     const { runtime, image } = setup();
     await runtime.attach(image).activate();
-    const layer = document.querySelector<SVGSVGElement>('.ocr-select-text-layer')!;
+    const layer = document.querySelector<SVGSVGElement>('.img-text-selection-text-layer')!;
     vi.spyOn(layer, 'getBoundingClientRect').mockReturnValue(new DOMRect(40, 30, 160, 60));
     function pointer(type: string, x: number, y: number) {
         layer.dispatchEvent(
@@ -271,7 +271,7 @@ test('reverse drag on a scaled layer copies TSV and escaped HTML, then clears ou
     pointer('pointerdown', 110, 44);
     pointer('pointermove', 20, 20);
     pointer('pointerup', 20, 20);
-    expect(layer.querySelector('.ocr-select-cells')?.getAttribute('width')).toBe('120');
+    expect(layer.querySelector('.img-text-selection-cells')?.getAttribute('width')).toBe('120');
     const data = copy();
     expect(data.get('text/plain')).toBe('A\t\tB\r\n\t<&\t');
     const parsed = new DOMParser().parseFromString(data.get('text/html')!, 'text/html');

@@ -1,26 +1,30 @@
 import { createApp, h, resolveDirective, withDirectives } from 'vue';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { createOcrSelectPlugin } from '../src/vue/directive';
-import type { OcrSelectBinding, OcrSelectRuntime, OcrSelectState } from '../src/index';
+import { createImgTextSelectionPlugin } from '../src/vue/directive';
+import type {
+    ImgTextSelectionBinding,
+    ImgTextSelectionRuntime,
+    ImgTextSelectionState,
+} from '../src/index';
 
 function runtimeDouble() {
-    let subscriber: ((state: OcrSelectState) => void) | undefined;
+    let subscriber: ((state: ImgTextSelectionState) => void) | undefined;
     const binding = {
-        subscribe: vi.fn((callback: (state: OcrSelectState) => void) => {
+        subscribe: vi.fn((callback: (state: ImgTextSelectionState) => void) => {
             subscriber = callback;
             callback({ status: 'idle' });
             return vi.fn();
         }),
         dispose: vi.fn(),
-    } as unknown as OcrSelectBinding;
+    } as unknown as ImgTextSelectionBinding;
     const runtime = {
         attach: vi.fn(() => binding),
         dispose: vi.fn(),
-    } as unknown as OcrSelectRuntime;
-    return { binding, runtime, emit: (state: OcrSelectState) => subscriber?.(state) };
+    } as unknown as ImgTextSelectionRuntime;
+    return { binding, runtime, emit: (state: ImgTextSelectionState) => subscriber?.(state) };
 }
 
-describe('createOcrSelectPlugin', () => {
+describe('createImgTextSelectionPlugin', () => {
     afterEach(() => document.body.replaceChildren());
 
     test('registers v-img-text-selection and shares one runtime for the Vue app', () => {
@@ -38,7 +42,7 @@ describe('createOcrSelectPlugin', () => {
             },
         });
 
-        app.use(createOcrSelectPlugin({ runtime })).mount(root);
+        app.use(createImgTextSelectionPlugin({ runtime })).mount(root);
 
         const images = root.querySelectorAll('img');
         expect(runtime.attach).toHaveBeenNthCalledWith(1, images[0]);
@@ -61,7 +65,7 @@ describe('createOcrSelectPlugin', () => {
                 return () => withDirectives(h('img'), [[directive, { onStateChange, onError }]]);
             },
         });
-        app.use(createOcrSelectPlugin({ runtime })).mount(root);
+        app.use(createImgTextSelectionPlugin({ runtime })).mount(root);
 
         const error = new Error('OCR failed');
         emit({ status: 'error', error });
@@ -83,7 +87,7 @@ describe('createOcrSelectPlugin', () => {
             },
         });
 
-        app.use(createOcrSelectPlugin({ runtime })).mount(root);
+        app.use(createImgTextSelectionPlugin({ runtime })).mount(root);
 
         expect(runtime.attach).not.toHaveBeenCalled();
         expect(warn).toHaveBeenCalledWith(

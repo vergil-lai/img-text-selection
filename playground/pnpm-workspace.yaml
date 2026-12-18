@@ -2,4 +2,3 @@ packages: []
 
 overrides:
     '@img-text-selection/model-ppocrv6-tiny': link:../runtime-assets/tiny
-    '@img-text-selection/model-ppocrv6-small': link:../runtime-assets/small

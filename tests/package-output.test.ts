@@ -8,6 +8,15 @@ const distAssets = resolve(import.meta.dirname, '../dist/assets');
 const distRoot = resolve(import.meta.dirname, '../dist');
 
 describe('npm package output', () => {
+    test('exports the main API and Vue plugin under the package name', async () => {
+        const api = await import(resolve(distRoot, 'index.js'));
+        const vue = await import(resolve(distRoot, 'vue/directive.js'));
+        expect(api.createImgTextSelection).toBeTypeOf('function');
+        expect(api.ImgTextSelectionRuntime).toBeTypeOf('function');
+        expect(api.ImgTextSelectionBinding).toBeTypeOf('function');
+        expect(vue.createImgTextSelectionPlugin).toBeTypeOf('function');
+    });
+
     test('depends only on the matching Tiny model package', async () => {
         const main = JSON.parse(await readFile(resolve(distRoot, '../package.json'), 'utf8'));
         const tiny = JSON.parse(
@@ -20,14 +29,22 @@ describe('npm package output', () => {
         expect(main.dependencies).not.toHaveProperty('@img-text-selection/model-ppocrv6-small');
     });
 
-    test('exports a jsDelivr URL pinned to the published package version', async () => {
-        const { name, version } = JSON.parse(
-            await readFile(resolve(distRoot, '../package.json'), 'utf8'),
-        );
-        const { JSDELIVR_ASSET_BASE_URL } = await import(resolve(distRoot, 'index.js'));
-        expect(JSDELIVR_ASSET_BASE_URL).toBe(
-            `https://cdn.jsdelivr.net/npm/${name}@${version}/dist/assets/ocr-select/`,
-        );
+    test('pins jsDelivr model URLs to the respective model package versions', async () => {
+        const { JSDELIVR_MODELS } = await import(resolve(distRoot, 'index.js'));
+        for (const [key, size] of [
+            ['ppocrv6Tiny', 'tiny'],
+            ['ppocrv6Small', 'small'],
+        ] as const) {
+            const pkg = JSON.parse(
+                await readFile(
+                    resolve(distRoot, '../runtime-assets', size, 'package.json'),
+                    'utf8',
+                ),
+            );
+            expect(JSDELIVR_MODELS[key]).toBe(
+                `https://cdn.jsdelivr.net/npm/${pkg.name}@${pkg.version}/`,
+            );
+        }
     });
 
     test('exposes the Vue directive as a separate subpath without bundling Vue', async () => {
@@ -46,15 +63,15 @@ describe('npm package output', () => {
 
     test('ships only ONNX Runtime beside the worker', async () => {
         const requiredAssets = [
-            'ocr-select/ort/ort-wasm-simd-threaded.asyncify.mjs',
-            'ocr-select/ort/ort-wasm-simd-threaded.asyncify.wasm',
+            'ort/ort-wasm-simd-threaded.asyncify.mjs',
+            'ort/ort-wasm-simd-threaded.asyncify.wasm',
         ];
 
         await expect(
             Promise.all(requiredAssets.map((file) => stat(resolve(distAssets, file)))),
         ).resolves.toHaveLength(2);
         for (const size of ['tiny', 'small']) {
-            await expect(stat(resolve(distAssets, 'ocr-select', size))).rejects.toMatchObject({
+            await expect(stat(resolve(distAssets, size))).rejects.toMatchObject({
                 code: 'ENOENT',
             });
         }
@@ -68,7 +85,7 @@ describe('npm package output', () => {
 
         const source = await readFile(resolve(distAssets, worker!), 'utf8');
         expect(source.includes('data:application/octet-stream;base64')).toBe(false);
-        expect(source.includes('new URL("./ocr-select/tiny/det.onnx"')).toBe(false);
+        expect(source.includes('new URL("./tiny/det.onnx"')).toBe(false);
 
         const chunks = await Promise.all(
             (await import('node:fs/promises').then(({ readdir }) => readdir(distRoot)))
@@ -81,7 +98,7 @@ describe('npm package output', () => {
         expect(
             chunks.some((chunk) =>
                 chunk.includes(
-                    'new URL("./assets/ocr-select/ort/ort-wasm-simd-threaded.asyncify.wasm", import.meta.url).href',
+                    'new URL("./assets/ort/ort-wasm-simd-threaded.asyncify.wasm", import.meta.url).href',
                 ),
             ),
         ).toBe(true);

@@ -5,10 +5,10 @@ PP-OCRv6 Small assets from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR
 Version 1.1.0 adds a default export with typed model URLs for `img-text-selection`.
 
 ```ts
-import { createOcrSelect } from 'img-text-selection';
+import { createImgTextSelection } from 'img-text-selection';
 import small from '@img-text-selection/model-ppocrv6-small';
 
-const runtime = createOcrSelect({ model: small });
+const runtime = createImgTextSelection({ model: small });
 ```
 
 - [PaddlePaddle detection model](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det_onnx) → `det.onnx`

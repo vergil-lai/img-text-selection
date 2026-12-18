@@ -1,13 +1,20 @@
-import { name, version } from '../package.json';
+import tinyPackage from '../runtime-assets/tiny/package.json';
+import smallPackage from '../runtime-assets/small/package.json';
 import tiny from '@img-text-selection/model-ppocrv6-tiny';
-import type { OcrEngine, OcrModel, OcrResult, OcrSelectOptions } from './runtime';
+import type {
+    OcrEngine,
+    OcrModel,
+    OcrModelSource,
+    OcrResult,
+    ImgTextSelectionOptions,
+} from './runtime';
 import type { OcrWorkerAssets, OcrWorkerRequest, OcrWorkerResponse } from './worker-protocol';
 
 type WorkerFactory = () => Worker;
 type ImageReader = (image: HTMLImageElement) => Promise<ArrayBuffer>;
 
 interface WorkerEngineOptions {
-    model?: OcrSelectOptions['model'];
+    model?: ImgTextSelectionOptions['model'];
     assetBaseUrl?: string | undefined;
     workerFactory?: WorkerFactory;
     readImage?: ImageReader;
@@ -18,41 +25,59 @@ interface PendingTask {
     reject: (error: Error) => void;
 }
 
-/** 传给 assetBaseUrl 时，分别从主包和对应的模型包加载指定版本的资源。 */
-export const JSDELIVR_ASSET_BASE_URL = `https://cdn.jsdelivr.net/npm/${name}@${version}/dist/assets/ocr-select/`;
+function jsDelivrDirectory(pkg: Pick<OcrModel, 'name' | 'version'>) {
+    return `https://cdn.jsdelivr.net/npm/${pkg.name}@${pkg.version}/`;
+}
+
+export const JSDELIVR_MODELS = {
+    ppocrv6Tiny: jsDelivrDirectory(tinyPackage),
+    ppocrv6Small: jsDelivrDirectory(smallPackage),
+} as const;
+
 const bundledOrt = {
-    wasm: '__OCR_SELECT_ASSET__./assets/ocr-select/ort/ort-wasm-simd-threaded.asyncify.wasm',
-    wasmModule: '__OCR_SELECT_ASSET__./assets/ocr-select/ort/ort-wasm-simd-threaded.asyncify.mjs',
+    wasm: '__IMG_TEXT_SELECTION_ASSET__./assets/ort/ort-wasm-simd-threaded.asyncify.wasm',
+    wasmModule: '__IMG_TEXT_SELECTION_ASSET__./assets/ort/ort-wasm-simd-threaded.asyncify.mjs',
 };
+
+type ModelFiles = Pick<OcrModel, 'det' | 'rec' | 'dictionary'>;
+
+function modelFiles(source: OcrModelSource): ModelFiles {
+    if (typeof source !== 'string') {
+        if (!source?.det || !source.rec || !source.dictionary) {
+            throw new TypeError('Expected a model package or model directory URL');
+        }
+        return source;
+    }
+    const url = new URL(source, /^(?:\.{1,2})?\//.test(source) ? document.baseURI : undefined);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+        throw new TypeError('Expected an HTTP or HTTPS model directory URL');
+    }
+    if (!url.pathname.endsWith('/')) url.pathname += '/';
+    return {
+        det: new URL('det.onnx', url).href,
+        rec: new URL('rec.onnx', url).href,
+        dictionary: new URL('dictionary.json', url).href,
+    };
+}
 
 /** 在页面中解析相对路径，避免 Worker 按自身脚本地址解析。 */
 function resolveAssets(
     assetBaseUrl: string | undefined,
-    detection: OcrModel,
-    recognition: OcrModel,
+    detection: ModelFiles,
+    recognition: ModelFiles,
 ): OcrWorkerAssets {
-    if (!assetBaseUrl) {
-        return {
-            detection: detection.det,
-            recognition: recognition.rec,
-            dictionary: recognition.dictionary,
-            ...bundledOrt,
-        };
-    }
-    const base = new URL(assetBaseUrl, document.baseURI);
-    if (!base.pathname.endsWith('/')) base.pathname += '/';
-    function modelUrl(model: OcrModel, file: string) {
-        if (base.href === JSDELIVR_ASSET_BASE_URL) {
-            return `https://cdn.jsdelivr.net/npm/${model.name}@${model.version}/${file}`;
-        }
-        return new URL(`${model.directory}/${file}`, base).href;
-    }
+    const base = assetBaseUrl ? new URL(assetBaseUrl, document.baseURI) : undefined;
+    if (base && !base.pathname.endsWith('/')) base.pathname += '/';
     return {
-        detection: modelUrl(detection, 'det.onnx'),
-        recognition: modelUrl(recognition, 'rec.onnx'),
-        dictionary: modelUrl(recognition, 'dictionary.json'),
-        wasm: new URL('ort/ort-wasm-simd-threaded.asyncify.wasm', base).href,
-        wasmModule: new URL('ort/ort-wasm-simd-threaded.asyncify.mjs', base).href,
+        detection: detection.det,
+        recognition: recognition.rec,
+        dictionary: recognition.dictionary,
+        wasm: base
+            ? new URL('ort/ort-wasm-simd-threaded.asyncify.wasm', base).href
+            : bundledOrt.wasm,
+        wasmModule: base
+            ? new URL('ort/ort-wasm-simd-threaded.asyncify.mjs', base).href
+            : bundledOrt.wasmModule,
     };
 }
 
@@ -74,8 +99,8 @@ function defaultWorkerFactory(): Worker {
 /** 通过模块 Worker 执行 OCR，并管理在途任务与 Worker 生命周期。 */
 export class WorkerOcrEngine implements OcrEngine {
     readonly #assetBaseUrl: string | undefined;
-    readonly #detection: OcrModel;
-    readonly #recognition: OcrModel;
+    readonly #detection: ModelFiles;
+    readonly #recognition: ModelFiles;
     readonly #workerFactory: WorkerFactory;
     readonly #readImage: ImageReader;
     readonly #pending = new Map<string, PendingTask>();
@@ -85,13 +110,8 @@ export class WorkerOcrEngine implements OcrEngine {
     constructor(options: WorkerEngineOptions = {}) {
         const { model = tiny } = options;
         const mixed = typeof model === 'object' && 'detection' in model;
-        this.#detection = mixed ? model.detection : model;
-        this.#recognition = mixed ? model.recognition : model;
-        if (!this.#detection?.det || !this.#recognition?.rec || !this.#recognition.dictionary) {
-            throw new TypeError(
-                'Expected a model package or separate detection and recognition packages',
-            );
-        }
+        this.#detection = modelFiles(mixed ? model.detection : model);
+        this.#recognition = mixed ? modelFiles(model.recognition) : this.#detection;
         this.#assetBaseUrl = options.assetBaseUrl;
         this.#workerFactory = options.workerFactory ?? defaultWorkerFactory;
         this.#readImage = options.readImage ?? readImageBytes;

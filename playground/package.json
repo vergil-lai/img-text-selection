@@ -3,12 +3,11 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "dev": "node prepare-models.mjs && vite",
-        "build": "tsc --noEmit && node prepare-models.mjs && vite build",
+        "dev": "vite",
+        "build": "tsc --noEmit && vite build",
         "preview": "vite preview"
     },
     "dependencies": {
-        "@img-text-selection/model-ppocrv6-small": "1.1.0",
         "img-text-selection": "file:.."
     },
     "devDependencies": {

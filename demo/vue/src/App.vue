@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { OcrSelectState } from 'img-text-selection/vue'
+import type { ImgTextSelectionState } from 'img-text-selection/vue'
 import sampleUrl from './sample.png'
 
-const state = ref<OcrSelectState>({ status: 'idle' })
+const state = ref<ImgTextSelectionState>({ status: 'idle' })
 const label = computed(() => {
   if (state.value.status === 'recognizing') return '正在识别…'
   if (state.value.status === 'active') return `可选择文字 · ${state.value.backend.toUpperCase()}`
@@ -15,7 +15,7 @@ const label = computed(() => {
   return '点击图片开始识别'
 })
 
-function onStateChange(next: OcrSelectState): void {
+function onStateChange(next: ImgTextSelectionState): void {
   state.value = next
 }
 </script>

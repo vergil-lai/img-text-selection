@@ -1,24 +1,28 @@
-import { createOcrSelect } from '../index';
-import type { OcrSelectBinding, OcrSelectRuntime, OcrSelectState } from '../runtime';
+import { createImgTextSelection } from '../index';
+import type {
+    ImgTextSelectionBinding,
+    ImgTextSelectionRuntime,
+    ImgTextSelectionState,
+} from '../runtime';
 import type { App, Directive, Plugin } from 'vue';
 
-export interface OcrSelectDirectiveValue {
-    onStateChange?: (state: OcrSelectState) => void;
+export interface ImgTextSelectionDirectiveValue {
+    onStateChange?: (state: ImgTextSelectionState) => void;
     onError?: (error: unknown) => void;
 }
 
-export interface VueOcrSelectOptions {
-    runtime?: OcrSelectRuntime;
+export interface VueImgTextSelectionOptions {
+    runtime?: ImgTextSelectionRuntime;
 }
 
 interface BindingRecord {
-    binding: OcrSelectBinding;
+    binding: ImgTextSelectionBinding;
     unsubscribe: () => void;
 }
 
 function createDirective(
-    runtime: OcrSelectRuntime,
-): Directive<HTMLElement, OcrSelectDirectiveValue | undefined> {
+    runtime: ImgTextSelectionRuntime,
+): Directive<HTMLElement, ImgTextSelectionDirectiveValue | undefined> {
     const records = new WeakMap<HTMLElement, BindingRecord>();
 
     return {
@@ -44,16 +48,16 @@ function createDirective(
     };
 }
 
-export function createOcrSelectPlugin(options: VueOcrSelectOptions = {}): Plugin {
+export function createImgTextSelectionPlugin(options: VueImgTextSelectionOptions = {}): Plugin {
     return {
         install(app: App) {
-            const runtime = options.runtime ?? createOcrSelect();
+            const runtime = options.runtime ?? createImgTextSelection();
             app.directive('img-text-selection', createDirective(runtime));
             app.onUnmount(() => void runtime.dispose());
         },
     };
 }
 
-export default createOcrSelectPlugin();
+export default createImgTextSelectionPlugin();
 
-export type { OcrSelectState };
+export type { ImgTextSelectionState };

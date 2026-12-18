@@ -1,7 +1,7 @@
 import tinyModel from '@img-text-selection/model-ppocrv6-tiny';
 import smallModel from '../runtime-assets/small';
 import { describe, expect, test, vi } from 'vitest';
-import { createOcrSelect, JSDELIVR_ASSET_BASE_URL } from '../src/index';
+import { createImgTextSelection, JSDELIVR_MODELS } from '../src/index';
 import { WorkerOcrEngine } from '../src/worker-engine';
 import type { OcrResult } from '../src/runtime';
 
@@ -69,43 +69,52 @@ describe('WorkerOcrEngine', () => {
                     detection: tinyModel.det,
                     recognition: tinyModel.rec,
                     dictionary: tinyModel.dictionary,
-                    wasm: expect.stringContaining(
-                        '/ocr-select/ort/ort-wasm-simd-threaded.asyncify.wasm',
-                    ),
-                    wasmModule: expect.stringContaining(
-                        '/ocr-select/ort/ort-wasm-simd-threaded.asyncify.mjs',
-                    ),
+                    wasm: expect.stringContaining('/ort/ort-wasm-simd-threaded.asyncify.wasm'),
+                    wasmModule: expect.stringContaining('/ort/ort-wasm-simd-threaded.asyncify.mjs'),
                 },
             },
             [expect.any(ArrayBuffer)],
         );
     });
 
-    const bundled = '__OCR_SELECT_ASSET__./assets/ocr-select/';
+    const bundled = '__IMG_TEXT_SELECTION_ASSET__./assets/';
     const tiny = new URL('.', tinyModel.det).href;
     const small = new URL('.', smallModel.det).href;
     const cdn = 'https://cdn.example.com/ocr/v1/';
     const local = new URL('/ocr-assets/', document.baseURI).href;
+    const remote = 'https://models.example.com/ocr/small/';
     test.each([
+        [
+            undefined,
+            JSDELIVR_MODELS.ppocrv6Small,
+            JSDELIVR_MODELS.ppocrv6Small,
+            JSDELIVR_MODELS.ppocrv6Small,
+            bundled,
+        ],
+        [undefined, 'https://models.example.com/ocr/small', remote, remote, bundled],
+        [undefined, { detection: tinyModel, recognition: remote }, tiny, remote, bundled],
+        [undefined, { detection: remote, recognition: tinyModel }, remote, tiny, bundled],
+        [cdn, remote, remote, remote, cdn],
+        [cdn, { detection: '/ocr-assets', recognition: tinyModel }, local, tiny, cdn],
+        [
+            cdn,
+            { detection: remote, recognition: JSDELIVR_MODELS.ppocrv6Tiny },
+            remote,
+            JSDELIVR_MODELS.ppocrv6Tiny,
+            cdn,
+        ],
         [undefined, tinyModel, tiny, tiny, bundled],
         [undefined, smallModel, small, small, bundled],
         [undefined, { detection: tinyModel, recognition: smallModel }, tiny, small, bundled],
         [undefined, { detection: smallModel, recognition: tinyModel }, small, tiny, bundled],
         [
-            JSDELIVR_ASSET_BASE_URL,
-            { detection: smallModel, recognition: tinyModel },
-            `https://cdn.jsdelivr.net/npm/@img-text-selection/model-ppocrv6-small@${smallModel.version}/`,
-            `https://cdn.jsdelivr.net/npm/@img-text-selection/model-ppocrv6-tiny@${tinyModel.version}/`,
-            JSDELIVR_ASSET_BASE_URL,
-        ],
-        [
             'https://cdn.example.com/ocr/v1',
             { detection: tinyModel, recognition: smallModel },
-            cdn + 'tiny/',
-            cdn + 'small/',
+            tiny,
+            small,
             cdn,
         ],
-        ['/ocr-assets/', undefined, local + 'tiny/', local + 'tiny/', local],
+        ['/ocr-assets/', undefined, tiny, tiny, local],
     ] as const)(
         'resolves assets from %s with model %j',
         async (assetBaseUrl, model, det, rec, base) => {
@@ -120,7 +129,7 @@ describe('WorkerOcrEngine', () => {
                 'fetch',
                 vi.fn(async () => new Response(new ArrayBuffer(1))),
             );
-            const runtime = createOcrSelect({
+            const runtime = createImgTextSelection({
                 ...(assetBaseUrl && { assetBaseUrl }),
                 ...(model && { model }),
             });

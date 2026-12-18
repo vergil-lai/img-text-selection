@@ -33,7 +33,7 @@ export interface OcrEngine {
     dispose(): void | Promise<void>;
 }
 
-export type OcrSelectState =
+export type ImgTextSelectionState =
     | { status: 'idle' }
     | { status: 'recognizing' }
     | { status: 'active'; backend: OcrBackend }
@@ -41,11 +41,13 @@ export type OcrSelectState =
     | { status: 'disposed' };
 
 export type OcrModel = typeof import('@img-text-selection/model-ppocrv6-tiny').default;
+/** 模型包的默认导出或包含模型和字典的目录 URL。 */
+export type OcrModelSource = OcrModel | string;
 
-export interface OcrSelectOptions {
+export interface ImgTextSelectionOptions {
     /** 默认使用 PP-OCRv6 Tiny。分开指定时，字典跟随识别模型。 */
-    model?: OcrModel | { detection: OcrModel; recognition: OcrModel };
-    /** 默认使用模型包导出的资源地址和主包内的 ORT。可指定自托管根目录或 JSDELIVR_ASSET_BASE_URL。 */
+    model?: OcrModelSource | { detection: OcrModelSource; recognition: OcrModelSource };
+    /** ONNX Runtime 的资源根目录（含 ort/），默认使用主包内的运行时。 */
     assetBaseUrl?: string;
     cache?: {
         /** 最多缓存的识别结果数，默认 100，设为 0 关闭缓存。 */
@@ -55,15 +57,15 @@ export interface OcrSelectOptions {
     };
 }
 
-interface RuntimeOptions extends Pick<OcrSelectOptions, 'cache'> {
+interface RuntimeOptions extends Pick<ImgTextSelectionOptions, 'cache'> {
     engine: OcrEngine;
 }
 
 /** Attach 支持的绑定目标：图片元素或任意 CSS 选择器。 */
-export type OcrSelectTarget = HTMLImageElement | string;
+export type ImgTextSelectionTarget = HTMLImageElement | string;
 
 /** 将绑定目标解析为图片元素；字符串按 CSS 选择器匹配首个结果。 */
-function resolveImage(target: OcrSelectTarget): HTMLImageElement {
+function resolveImage(target: ImgTextSelectionTarget): HTMLImageElement {
     if (typeof target !== 'string') return target;
     const element = document.querySelector(target);
     if (!element) throw new Error(`No element matches the selector "${target}"`);
@@ -82,7 +84,7 @@ function identityOf(image: HTMLImageElement): string {
 
 function createHost(image: HTMLImageElement): HTMLDivElement {
     const host = document.createElement('div');
-    host.className = 'ocr-select-host';
+    host.className = 'img-text-selection-host';
     host.style.position = 'fixed';
     host.style.zIndex = '2147483646';
     host.style.pointerEvents = 'none';
@@ -102,7 +104,7 @@ function positionHost(host: HTMLDivElement, image: HTMLImageElement): void {
 
 function addStatus(host: HTMLElement): void {
     const status = document.createElement('div');
-    status.className = 'ocr-select-status';
+    status.className = 'img-text-selection-status';
     status.setAttribute('role', 'status');
     status.textContent = '正在识别文字…';
     host.append(status);
@@ -110,11 +112,11 @@ function addStatus(host: HTMLElement): void {
 
 function addError(host: HTMLElement, retry: () => void): void {
     const panel = document.createElement('div');
-    panel.className = 'ocr-select-error';
+    panel.className = 'img-text-selection-error';
     panel.setAttribute('role', 'alert');
     panel.append('文字识别失败');
     const button = document.createElement('button');
-    button.className = 'ocr-select-retry';
+    button.className = 'img-text-selection-retry';
     button.type = 'button';
     button.textContent = '重试';
     button.addEventListener('click', (event) => {
@@ -173,9 +175,9 @@ function positionTextLayer(layer: SVGSVGElement, image: HTMLImageElement, result
 }
 
 /** 管理一张图片的 OCR 生命周期、文字图层和复制交互。 */
-export class OcrSelectBinding {
-    #state: OcrSelectState = { status: 'idle' };
-    #subscribers = new Set<(state: OcrSelectState) => void>();
+export class ImgTextSelectionBinding {
+    #state: ImgTextSelectionState = { status: 'idle' };
+    #subscribers = new Set<(state: ImgTextSelectionState) => void>();
     #host: HTMLDivElement | undefined;
     #textLayer: SelectableTextLayer | undefined;
     #tableSelection: TableSelection | undefined;
@@ -187,7 +189,7 @@ export class OcrSelectBinding {
     #disposed = false;
 
     constructor(
-        private readonly runtime: OcrSelectRuntime,
+        private readonly runtime: ImgTextSelectionRuntime,
         readonly image: HTMLImageElement,
     ) {
         this.#identity = identityOf(image);
@@ -196,12 +198,12 @@ export class OcrSelectBinding {
     }
 
     /** 获取当前识别与交互状态。 */
-    get state(): OcrSelectState {
+    get state(): ImgTextSelectionState {
         return this.#state;
     }
 
     /** 订阅状态变化，并立即接收当前状态。 */
-    subscribe(subscriber: (state: OcrSelectState) => void): () => void {
+    subscribe(subscriber: (state: ImgTextSelectionState) => void): () => void {
         this.#subscribers.add(subscriber);
         subscriber(this.#state);
         return () => this.#subscribers.delete(subscriber);
@@ -302,7 +304,7 @@ export class OcrSelectBinding {
         this.#result = undefined;
     }
 
-    #setState(state: OcrSelectState): void {
+    #setState(state: ImgTextSelectionState): void {
         this.#state = state;
         for (const subscriber of this.#subscribers) subscriber(state);
     }
@@ -415,15 +417,15 @@ export class OcrSelectBinding {
 }
 
 /** 协调多个图片绑定、OCR 缓存及共享引擎的运行时。 */
-export class OcrSelectRuntime {
+export class ImgTextSelectionRuntime {
     readonly #engine: OcrEngine;
-    readonly #bindings = new Map<HTMLImageElement, Set<OcrSelectBinding>>();
+    readonly #bindings = new Map<HTMLImageElement, Set<ImgTextSelectionBinding>>();
     #removalObserver: MutationObserver | undefined;
     readonly #cache = new Map<string, { result: OcrResult; expiresAt: number }>();
     readonly #pending = new Map<string, Promise<OcrResult>>();
     readonly #maxEntries: number;
     readonly #ttl: number;
-    #active: OcrSelectBinding | undefined;
+    #active: ImgTextSelectionBinding | undefined;
     #disposed = false;
 
     constructor(options: RuntimeOptions) {
@@ -439,15 +441,15 @@ export class OcrSelectRuntime {
     }
 
     /** 为图片创建独立的 OCR 绑定；目标可传图片元素或 CSS 选择器。 */
-    attach(target: OcrSelectTarget): OcrSelectBinding {
+    attach(target: ImgTextSelectionTarget): ImgTextSelectionBinding {
         if (this.#disposed) throw new Error('OCR runtime has been disposed');
         const image = resolveImage(target);
         if (this.#bindings.size === 0) {
             this.#removalObserver ??= new MutationObserver(this.#handleRemovals);
             this.#removalObserver.observe(document, { childList: true, subtree: true });
         }
-        const binding = new OcrSelectBinding(this, image);
-        const bindings = this.#bindings.get(image) ?? new Set<OcrSelectBinding>();
+        const binding = new ImgTextSelectionBinding(this, image);
+        const bindings = this.#bindings.get(image) ?? new Set<ImgTextSelectionBinding>();
         bindings.add(binding);
         this.#bindings.set(image, bindings);
         return binding;
@@ -472,13 +474,13 @@ export class OcrSelectRuntime {
     }
 
     /** 激活一个绑定，并关闭此前处于激活态的绑定。 */
-    beginActivation(binding: OcrSelectBinding): void {
+    beginActivation(binding: ImgTextSelectionBinding): void {
         if (this.#active && this.#active !== binding) this.#active.deactivate();
         this.#active = binding;
     }
 
     /** 仅在当前绑定仍处于激活态时清除激活引用。 */
-    endActivation(binding: OcrSelectBinding): void {
+    endActivation(binding: ImgTextSelectionBinding): void {
         if (this.#active === binding) this.#active = undefined;
     }
 
@@ -510,7 +512,7 @@ export class OcrSelectRuntime {
     }
 
     /** 获取所有 OCR 文本行，无需激活选择层。 */
-    async getText(target: OcrSelectTarget, copyToClipboard = false): Promise<string> {
+    async getText(target: ImgTextSelectionTarget, copyToClipboard = false): Promise<string> {
         const { lines } = await this.recognize(resolveImage(target));
         const text = lines.map((line) => line.text).join('\n');
         if (copyToClipboard) await writeClipboard({ text });
@@ -519,7 +521,7 @@ export class OcrSelectRuntime {
 
     /** 按位置读取整图的文字行和表格，复制时保留表格行列。 */
     async getContent(
-        target: OcrSelectTarget,
+        target: ImgTextSelectionTarget,
         copyToClipboard = false,
     ): Promise<(string | string[][])[]> {
         const { lines, tables = [] } = await this.recognize(resolveImage(target));
@@ -538,7 +540,10 @@ export class OcrSelectRuntime {
     }
 
     /** 获取每张表格的行列数据，空单元格保留为空字符串。 */
-    async getTables(target: OcrSelectTarget, copyToClipboard = false): Promise<string[][][]> {
+    async getTables(
+        target: ImgTextSelectionTarget,
+        copyToClipboard = false,
+    ): Promise<string[][][]> {
         const { tables } = await this.recognize(resolveImage(target));
         const result = tables?.map((table) => table.cells.map((row) => row.slice())) ?? [];
         if (copyToClipboard && result.length) {
@@ -568,7 +573,7 @@ export class OcrSelectRuntime {
     }
 
     /** 移除已销毁的图片绑定及其激活引用。 */
-    detach(binding: OcrSelectBinding): void {
+    detach(binding: ImgTextSelectionBinding): void {
         const bindings = this.#bindings.get(binding.image);
         bindings?.delete(binding);
         if (bindings?.size === 0) this.#bindings.delete(binding.image);

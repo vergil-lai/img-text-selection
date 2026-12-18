@@ -34,7 +34,7 @@ export class TableSelection {
     ) {
         for (const { x, y } of tables) {
             const area = rectangle(x[0]!, y[0]!, x.at(-1)!, y.at(-1)!);
-            area.classList.add('ocr-select-table');
+            area.classList.add('img-text-selection-table');
             layer.append(area);
         }
         layer.setAttribute('tabindex', '-1');
@@ -119,7 +119,7 @@ export class TableSelection {
         const { left, top, right, bottom } = this.#bounds();
         this.#highlight?.remove();
         this.#highlight = rectangle(x[left]!, y[top]!, x[right]!, y[bottom]!);
-        this.#highlight.classList.add('ocr-select-cells');
+        this.#highlight.classList.add('img-text-selection-cells');
         this.layer.append(this.#highlight);
     }
 

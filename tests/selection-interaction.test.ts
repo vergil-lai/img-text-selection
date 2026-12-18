@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { OcrSelectRuntime } from '../src/runtime';
+import { ImgTextSelectionRuntime } from '../src/runtime';
 import type { OcrEngine, OcrResult } from '../src/runtime';
 
 const result: OcrResult = {
@@ -39,10 +39,10 @@ async function activeBinding() {
     });
     document.body.append(image);
     const engine: OcrEngine = { recognize: vi.fn(async () => result), dispose: vi.fn() };
-    const runtime = new OcrSelectRuntime({ engine });
+    const runtime = new ImgTextSelectionRuntime({ engine });
     const binding = runtime.attach(image);
     await binding.activate();
-    const layer = document.querySelector<SVGSVGElement>('.ocr-select-text-layer');
+    const layer = document.querySelector<SVGSVGElement>('.img-text-selection-text-layer');
     if (!layer) throw new Error('Expected active text layer');
     return { binding, layer, runtime };
 }

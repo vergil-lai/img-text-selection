@@ -22,8 +22,8 @@
 
 ## How it works
 
-- **`OcrSelectRuntime`** manages the OCR worker, model sessions, and result cache. Call `attach()` to bind an image.
-- **`OcrSelectBinding`** handles clicks, starts recognition, renders the text layer, and manages selection for one image.
+- **`ImgTextSelectionRuntime`** manages the OCR worker, model sessions, and result cache. Call `attach()` to bind an image.
+- **`ImgTextSelectionBinding`** handles clicks, starts recognition, renders the text layer, and manages selection for one image.
 - **The worker** receives the image bytes through a zero-copy `postMessage` transfer. It detects and recognizes text in the background while the main thread renders the text layer.
 
 ## Installation
@@ -39,14 +39,14 @@ The main package depends on `@img-text-selection/model-ppocrv6-tiny`. Your bundl
 ### Vanilla TypeScript or JavaScript
 
 ```ts
-import { createOcrSelect, type OcrSelectState } from 'img-text-selection';
+import { createImgTextSelection, type ImgTextSelectionState } from 'img-text-selection';
 import 'img-text-selection/style.css';
 
-const runtime = createOcrSelect();
+const runtime = createImgTextSelection();
 const binding = runtime.attach('#document'); // Accepts a CSS selector or an HTMLImageElement.
 
 // The listener receives the current state immediately, then each subsequent change.
-const unsubscribe = binding.subscribe((state: OcrSelectState) => {
+const unsubscribe = binding.subscribe((state: ImgTextSelectionState) => {
     switch (state.status) {
         case 'idle':
             console.log('Waiting for an image click');
@@ -82,11 +82,11 @@ Register the plugin in your app entry point. All directives in the app share one
 
 ```ts
 import { createApp } from 'vue';
-import { createOcrSelectPlugin } from 'img-text-selection/vue';
+import { createImgTextSelectionPlugin } from 'img-text-selection/vue';
 import 'img-text-selection/style.css';
 import App from './App.vue';
 
-createApp(App).use(createOcrSelectPlugin()).mount('#app');
+createApp(App).use(createImgTextSelectionPlugin()).mount('#app');
 ```
 
 Apply the directive to a native `<img>` in your component.
@@ -94,9 +94,9 @@ Apply the directive to a native `<img>` in your component.
 ```vue
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { OcrSelectState } from 'img-text-selection/vue';
+import type { ImgTextSelectionState } from 'img-text-selection/vue';
 
-const state = ref<OcrSelectState>({ status: 'idle' });
+const state = ref<ImgTextSelectionState>({ status: 'idle' });
 const label = computed(() => {
     if (state.value.status === 'recognizing') return 'Recognizing text…';
     if (state.value.status === 'active') return 'Ready to select text';
@@ -104,7 +104,7 @@ const label = computed(() => {
     return 'Click the image to recognize text';
 });
 
-function onStateChange(next: OcrSelectState): void {
+function onStateChange(next: ImgTextSelectionState): void {
     state.value = next;
 }
 </script>
@@ -115,52 +115,67 @@ function onStateChange(next: OcrSelectState): void {
 </template>
 ```
 
-The directive accepts `onStateChange` and `onError` callbacks. Its target must render as a native `<img>`. To reuse an existing runtime, pass it to `createOcrSelectPlugin({ runtime })`.
+The directive accepts `onStateChange` and `onError` callbacks. Its target must render as a native `<img>`. To reuse an existing runtime, pass it to `createImgTextSelectionPlugin({ runtime })`.
 
 ## Model selection
 
-Both models come from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR). Omit `model` to use PP-OCRv6 Tiny. To switch models, pass the default export of a model package (available since `1.1.0`).
+Both models come from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR). Omit `model` to use local PP-OCRv6 Tiny. `model` accepts a model package’s default export or a model directory URL.
 
 | Model          | npm package                                                                                                      | Model size |
 | -------------- | ---------------------------------------------------------------------------------------------------------------- | ---------- |
 | PP-OCRv6 Tiny  | [@img-text-selection/model-ppocrv6-tiny](https://www.npmjs.com/package/@img-text-selection/model-ppocrv6-tiny)   | ~6 MB      |
 | PP-OCRv6 Small | [@img-text-selection/model-ppocrv6-small](https://www.npmjs.com/package/@img-text-selection/model-ppocrv6-small) | ~31 MB     |
 
-To use PP-OCRv6 Small, install the optional package in your project.
+### Load a model from a CDN
+
+The main package exports `JSDELIVR_MODELS.ppocrv6Small` and `JSDELIVR_MODELS.ppocrv6Tiny`. This example loads Small from jsDelivr on first use without installing the Small package. Your app still serves ONNX Runtime.
+
+```ts
+import { createImgTextSelection, JSDELIVR_MODELS } from 'img-text-selection';
+
+const runtime = createImgTextSelection({ model: JSDELIVR_MODELS.ppocrv6Small });
+```
+
+You can also pass a directory such as `model: 'https://cdn.example.com/models/ppocrv6-small/'` or `model: '/models/small/'`. Serve `det.onnx`, `rec.onnx` and `dictionary.json` in that directory. The trailing slash is optional.
+
+### Use a local model package
+
+To serve PP-OCRv6 Small locally, install and import the model package. The default export is available from version `1.1.0`.
 
 ```bash
 npm install @img-text-selection/model-ppocrv6-small
 ```
 
 ```typescript
-import { createOcrSelect } from 'img-text-selection';
+import { createImgTextSelection } from 'img-text-selection';
 import small from '@img-text-selection/model-ppocrv6-small';
 
-const runtime = createOcrSelect({ model: small });
+const runtime = createImgTextSelection({ model: small });
 ```
 
-You can also choose separate models for detection and recognition. The dictionary follows the recognition model. Declare Tiny as a direct dependency if you import it in your app.
+### Combine model packages and URLs
 
-```typescript
-import { createOcrSelect } from 'img-text-selection';
+`detection` and `recognition` each accept a model package or a directory URL. This example detects text regions with local Tiny and recognizes text with remote Small. The dictionary follows the recognition model. Declare Tiny as a direct dependency if you import it in your app.
+
+```ts
+import { createImgTextSelection, JSDELIVR_MODELS } from 'img-text-selection';
 import tiny from '@img-text-selection/model-ppocrv6-tiny';
-import small from '@img-text-selection/model-ppocrv6-small';
 
-const runtime = createOcrSelect({
-    model: { detection: tiny, recognition: small },
+const runtime = createImgTextSelection({
+    model: { detection: tiny, recognition: JSDELIVR_MODELS.ppocrv6Small },
 });
 ```
 
-The build includes Tiny and any additional models you import. On first use, the browser fetches only the selected model files and ONNX Runtime. The default configuration makes no CDN requests.
+The browser requests only the selected model files. Loading Small by URL keeps its weights out of the build, though the build may still include Tiny and WASM. Images stay in the browser.
 
 ## API
 
-### `createOcrSelect(options?: OcrSelectOptions): OcrSelectRuntime`
+### `createImgTextSelection(options?: ImgTextSelectionOptions): ImgTextSelectionRuntime`
 
 Creates a runtime with the built-in OCR worker. Each runtime has its own result cache. The following example shows the defaults.
 
 ```typescript
-const runtime = createOcrSelect({
+const runtime = createImgTextSelection({
     cache: {
         maxEntries: 100,
         ttl: 3_600_000,
@@ -172,43 +187,30 @@ const runtime = createOcrSelect({
 - `ttl` sets the lifetime in milliseconds from the time the result enters the cache. Cache hits do not extend it. Reading an expired entry removes it and triggers recognition again. No timer runs while the cache is idle.
 - You can set either option independently. Set either to `0` to disable result caching.
 
-#### Load assets from jsDelivr
+#### Host ONNX Runtime separately
 
-Pass `JSDELIVR_ASSET_BASE_URL` to load the selected files from the independent model packages and ONNX Runtime from the main package via [jsDelivr](https://github.com/jsdelivr/jsdelivr#publishing-packages). PP-OCRv6 Tiny, PP-OCRv6 Small and mixed configurations work without deploying local models.
-
-```ts
-import { createOcrSelect, JSDELIVR_ASSET_BASE_URL } from 'img-text-selection';
-
-const runtime = createOcrSelect({
-    assetBaseUrl: JSDELIVR_ASSET_BASE_URL,
-});
-```
-
-Each URL pins the corresponding package version. The first recognition requires access to `cdn.jsdelivr.net`. The CDN serves only the models, dictionary, WASM binary, and matching `.mjs` module. Your app still serves the worker script, and the library never sends images to the CDN.
-
-`assetBaseUrl` and `JSDELIVR_ASSET_BASE_URL` are available from version `0.1.2`.
-
-#### Use a custom CDN or static directory
-
-A custom `assetBaseUrl` overrides all asset URLs. Deploy the main package’s `dist/assets/ocr-select/ort/` as `ort/` and each model package’s `det.onnx`, `rec.onnx` and `dictionary.json` under `tiny/` or `small/`. Point `assetBaseUrl` at their shared parent directory.
+`assetBaseUrl` controls only ONNX Runtime. `model` determines the model and dictionary URLs. By default, the app uses the bundled runtime. To host it separately, copy `dist/assets/ort/` from the main package to `ort/` under your asset root. Set `assetBaseUrl` to the parent of `ort/`.
 
 ```ts
-const runtime = createOcrSelect({
+import { createImgTextSelection, JSDELIVR_MODELS } from 'img-text-selection';
+
+const runtime = createImgTextSelection({
+    model: JSDELIVR_MODELS.ppocrv6Small,
     assetBaseUrl: 'https://cdn.example.com/ocr/v1/',
 });
 ```
 
-You can also use a root-relative path such as `/ocr/` or a path relative to the page’s base URL. The trailing slash is optional. In Vue, pass the configured runtime to `createOcrSelectPlugin({ runtime })`.
+You can also use a root-relative path such as `/ocr/` or a path relative to the page’s base URL. The trailing slash is optional. In Vue, pass the configured runtime to `createImgTextSelectionPlugin({ runtime })`.
 
-- Use a trusted asset host. For cross-origin hosting, allow your app’s origin to fetch all five files via CORS. Serve `.mjs` as `text/javascript` and `.wasm` as `application/wasm`.
+- Use trusted hosts. For cross-origin requests, configure CORS on each model or runtime host to allow your app’s origin. Serve `.mjs` as `text/javascript` and `.wasm` as `application/wasm`.
 - Use a versioned directory with long-lived HTTP caching. When upgrading, update both the files and the URL so that the [ONNX Runtime script and WASM binary come from the same build](https://onnxruntime.ai/docs/tutorials/web/env-flags-and-session-options.html#envwasmwasmpaths).
 
-### `OcrSelectRuntime`
+### `ImgTextSelectionRuntime`
 
-| Member                                                         | Description                                                                                                                                  |
-| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `attach(target: HTMLImageElement \| string): OcrSelectBinding` | Bind an image element or a CSS selector whose first match is an `<img>`. You can bind multiple images, but only one can be active at a time. |
-| `dispose(): Promise<void>`                                     | Release all bindings, clear the cache, and terminate the worker.                                                                             |
+| Member                                                                | Description                                                                                                                                  |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `attach(target: HTMLImageElement \| string): ImgTextSelectionBinding` | Bind an image element or a CSS selector whose first match is an `<img>`. You can bind multiple images, but only one can be active at a time. |
+| `dispose(): Promise<void>`                                            | Release all bindings, clear the cache, and terminate the worker.                                                                             |
 
 #### Read the whole image, plain text or tables
 
@@ -231,7 +233,7 @@ Once activated, click a cell or drag across a rectangle of cells. Press Ctrl+C o
 
 Detection targets upright grids with visible borders, at least two rows and two columns. Borderless, skewed or merged cells may cause missed tables or incorrect columns.
 
-### `OcrSelectBinding`
+### `ImgTextSelectionBinding`
 
 When you remove an image or its parent from the document, the runtime calls `binding.dispose()` in a `MutationObserver` callback. Other bindings can still use cached results. Moving an image within the same DOM update preserves its binding. If you reinsert an image after disposal, call `runtime.attach()` again.
 
@@ -239,13 +241,13 @@ Call `binding.dispose()` explicitly to unbind immediately or to release an image
 
 | Member                            | Description                                                                                        |
 | --------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `state: OcrSelectState`           | Current state (read-only).                                                                         |
+| `state: ImgTextSelectionState`    | Current state (read-only).                                                                         |
 | `activate(): Promise<void>`       | Show the text layer. A cache hit skips recognition.                                                |
 | `deactivate(): void`              | Hide the text layer and return to `idle`.                                                          |
 | `subscribe(listener): () => void` | Receive the current state immediately and all subsequent changes. Returns an unsubscribe function. |
 | `dispose(): void`                 | Unbind the image and release resources owned by the binding.                                       |
 
-### `OcrSelectState`
+### `ImgTextSelectionState`
 
 | State         | Additional fields             | Description                                            |
 | ------------- | ----------------------------- | ------------------------------------------------------ |
@@ -281,7 +283,7 @@ The playground starts in Simplified Chinese if your browser prefers Chinese, or 
 
 - **Bundlers.** The runtime references assets with `new URL(..., import.meta.url)`. Vite and Webpack 5+ copy these files during the build. Check that your deployment includes all of them.
 - **Cross-origin images.** The worker engine uses `fetch` to read the original image bytes. Serve images from the same origin or configure the image server to return the appropriate CORS headers.
-- **First load.** The first activation loads the models (about 6 MB for PP-OCRv6 Tiny or 31 MB for PP-OCRv6 Small) and ONNX Runtime WASM (about 23 MB) on demand. HTTP caching determines whether later visits reuse them. The files have the same size when served from a custom `assetBaseUrl`.
+- **First load.** The first activation loads the selected models (about 6 MB for PP-OCRv6 Tiny or 31 MB for PP-OCRv6 Small) and ONNX Runtime WASM. HTTP caching determines whether later visits reuse them.
 
 ## License
 

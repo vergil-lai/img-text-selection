@@ -22,8 +22,8 @@ img-text-selection 为页面中的 `<img>` 带来与普通文字一致的阅读�
 
 ## 工作原理
 
-- **`OcrSelectRuntime`** — 调度中心：管理 OCR Worker、模型会话与识别结果缓存，通过 `attach()` 将任意 `<img>` 纳入管理
-- **`OcrSelectBinding`** — 单张图片的生命周期：监听点击、驱动识别、渲染覆盖层并托管选择交互
+- **`ImgTextSelectionRuntime`** — 调度中心：管理 OCR Worker、模型会话与识别结果缓存，通过 `attach()` 将任意 `<img>` 纳入管理
+- **`ImgTextSelectionBinding`** — 单张图片的生命周期：监听点击、驱动识别、渲染覆盖层并托管选择交互
 - **Worker 引擎** — 图片字节经 `postMessage` 零拷贝转入模块 Worker，检测 → 识别流水线在后台执行，主线程只负责渲染文字层
 
 ## 安装
@@ -39,14 +39,14 @@ npm install img-text-selection
 ### 原生 TypeScript / JavaScript
 
 ```ts
-import { createOcrSelect, type OcrSelectState } from 'img-text-selection';
+import { createImgTextSelection, type ImgTextSelectionState } from 'img-text-selection';
 import 'img-text-selection/style.css';
 
-const runtime = createOcrSelect();
+const runtime = createImgTextSelection();
 const binding = runtime.attach('#document'); // 传 CSS 选择器或 HTMLImageElement 均可
 
 // 订阅状态变化（立即收到当前状态）
-const unsubscribe = binding.subscribe((state: OcrSelectState) => {
+const unsubscribe = binding.subscribe((state: ImgTextSelectionState) => {
     switch (state.status) {
         case 'idle':
             console.log('等待用户点击图片');
@@ -82,11 +82,11 @@ Vue 适配层由同一个包的 `./vue` 子路径提供；Vue 3.5+ 是 optional 
 
 ```ts
 import { createApp } from 'vue';
-import { createOcrSelectPlugin } from 'img-text-selection/vue';
+import { createImgTextSelectionPlugin } from 'img-text-selection/vue';
 import 'img-text-selection/style.css';
 import App from './App.vue';
 
-createApp(App).use(createOcrSelectPlugin()).mount('#app');
+createApp(App).use(createImgTextSelectionPlugin()).mount('#app');
 ```
 
 在组件中把指令放在原生 `<img>` 上：
@@ -94,9 +94,9 @@ createApp(App).use(createOcrSelectPlugin()).mount('#app');
 ```vue
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { OcrSelectState } from 'img-text-selection/vue';
+import type { ImgTextSelectionState } from 'img-text-selection/vue';
 
-const state = ref<OcrSelectState>({ status: 'idle' });
+const state = ref<ImgTextSelectionState>({ status: 'idle' });
 const label = computed(() => {
     if (state.value.status === 'recognizing') return '正在识别…';
     if (state.value.status === 'active') return '可选择文字';
@@ -104,7 +104,7 @@ const label = computed(() => {
     return '点击图片开始识别';
 });
 
-function onStateChange(next: OcrSelectState): void {
+function onStateChange(next: ImgTextSelectionState): void {
     state.value = next;
 }
 </script>
@@ -115,52 +115,67 @@ function onStateChange(next: OcrSelectState): void {
 </template>
 ```
 
-指令值可传入 `onStateChange` 与 `onError` 回调；指令只能用于最终挂载为原生 `<img>` 的元素。如需自定义 runtime，可使用 `createOcrSelectPlugin({ runtime })` 传入已有实例。
+指令值可传入 `onStateChange` 与 `onError` 回调；指令只能用于最终挂载为原生 `<img>` 的元素。如需自定义 runtime，可使用 `createImgTextSelectionPlugin({ runtime })` 传入已有实例。
 
 ## 模型选择
 
-两款模型均来自 [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)。省略 `model` 时默认使用 PP-OCRv6 Tiny。要切换模型，请传入模型包的默认导出（从 `1.1.0` 开始提供）。
+两款模型均来自 [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)。省略 `model` 时默认使用本地 PP-OCRv6 Tiny。`model` 接受模型包的默认导出或模型目录 URL。
 
 | 模型           | npm 包                                                                                                           | 模型大小 |
 | -------------- | ---------------------------------------------------------------------------------------------------------------- | -------- |
 | PP-OCRv6 Tiny  | [@img-text-selection/model-ppocrv6-tiny](https://www.npmjs.com/package/@img-text-selection/model-ppocrv6-tiny)   | 约 6 MB  |
 | PP-OCRv6 Small | [@img-text-selection/model-ppocrv6-small](https://www.npmjs.com/package/@img-text-selection/model-ppocrv6-small) | 约 31 MB |
 
-要使用 PP-OCRv6 Small，在项目中安装可选的模型包。
+### 从 CDN 加载模型
+
+只安装主包即可使用 `JSDELIVR_MODELS.ppocrv6Small` 或 `JSDELIVR_MODELS.ppocrv6Tiny`。下面的示例无需安装 Small 模型包，浏览器首次识别时从 jsDelivr 加载 Small，ONNX Runtime 仍由应用提供。
+
+```ts
+import { createImgTextSelection, JSDELIVR_MODELS } from 'img-text-selection';
+
+const runtime = createImgTextSelection({ model: JSDELIVR_MODELS.ppocrv6Small });
+```
+
+也可以使用自定义目录，如 `model: 'https://cdn.example.com/models/ppocrv6-small/'` 或 `model: '/models/small/'`。目录中应包含 `det.onnx`、`rec.onnx` 和 `dictionary.json`。末尾的斜杠可省略。
+
+### 使用本地模型包
+
+要从本地加载 PP-OCRv6 Small，请安装并导入模型包（`1.1.0` 起提供默认导出）。
 
 ```bash
 npm install @img-text-selection/model-ppocrv6-small
 ```
 
 ```typescript
-import { createOcrSelect } from 'img-text-selection';
+import { createImgTextSelection } from 'img-text-selection';
 import small from '@img-text-selection/model-ppocrv6-small';
 
-const runtime = createOcrSelect({ model: small });
+const runtime = createImgTextSelection({ model: small });
 ```
 
-也可以分别指定检测和识别模型。字典跟随识别模型。如果应用直接导入 Tiny，建议也将它声明为项目的直接依赖。
+### 混合使用模型包和 URL
 
-```typescript
-import { createOcrSelect } from 'img-text-selection';
+`detection` 和 `recognition` 可以分别指定模型包或目录 URL。下面用本地 Tiny 检测文字区域，再用远程 Small 识别文字。字典跟随识别模型。直接导入 Tiny 时，建议将其声明为项目的直接依赖。
+
+```ts
+import { createImgTextSelection, JSDELIVR_MODELS } from 'img-text-selection';
 import tiny from '@img-text-selection/model-ppocrv6-tiny';
-import small from '@img-text-selection/model-ppocrv6-small';
 
-const runtime = createOcrSelect({
-    model: { detection: tiny, recognition: small },
+const runtime = createImgTextSelection({
+    model: { detection: tiny, recognition: JSDELIVR_MODELS.ppocrv6Small },
 });
 ```
 
-构建产物会包含默认的 Tiny 和应用导入的其他模型。首次识别时，浏览器只请求所选模型的文件及 ONNX Runtime。默认不会访问 CDN。
+浏览器只请求所选模型的文件。通过 URL 加载 Small 时，构建工具无需打包 Small 的权重，但产物仍可能包含默认的 Tiny 和 WASM。图片始终在浏览器内处理。
 
 ## API
 
-### `createOcrSelect(options?: OcrSelectOptions): OcrSelectRuntime`
+### `createImgTextSelection(options?: ImgTextSelectionOptions): ImgTextSelectionRuntime`
 
 创建使用内置 Worker OCR 引擎的运行时实例。每个 runtime 独立缓存识别结果，无参调用使用以下默认值。
 
 ```typescript
-const runtime = createOcrSelect({
+const runtime = createImgTextSelection({
     cache: {
         maxEntries: 100,
         ttl: 3_600_000,
@@ -172,43 +187,30 @@ const runtime = createOcrSelect({
 - `ttl` 为有效期，单位为毫秒，从识别结果写入时算起，命中不会续期。读取过期结果时会将其删除并重新识别，空闲时不启动定时器。
 - 两项均可单独设置，任一项设为 `0` 即关闭结果缓存。
 
-#### 直接使用 jsDelivr
+#### 自定义 ONNX Runtime 资源目录
 
-显式传入 `JSDELIVR_ASSET_BASE_URL` 后，浏览器通过 [jsDelivr](https://github.com/jsdelivr/jsdelivr#publishing-packages) 从两个独立模型包中按需加载文件，从主包加载 ONNX Runtime。支持 PP-OCRv6 Tiny、PP-OCRv6 Small 及混合配置，无需部署本地模型目录。
-
-```ts
-import { createOcrSelect, JSDELIVR_ASSET_BASE_URL } from 'img-text-selection';
-
-const runtime = createOcrSelect({
-    assetBaseUrl: JSDELIVR_ASSET_BASE_URL,
-});
-```
-
-各资源地址分别锁定到对应包的版本。首次识别需要能访问 `cdn.jsdelivr.net`。只有模型、字典、WASM 和配套的 `.mjs` 从 CDN 加载，Worker 脚本仍随应用加载，图片不会发送到 CDN。
-
-`assetBaseUrl` 和 `JSDELIVR_ASSET_BASE_URL` 从 `0.1.2` 开始提供。
-
-#### 自定义 CDN 或静态资源目录
-
-自定义 `assetBaseUrl` 会覆盖全部资源路径。将主包的 `dist/assets/ocr-select/ort/` 部署到资源根目录下的 `ort/`，将各模型包中的 `det.onnx`、`rec.onnx` 和 `dictionary.json` 部署到对应的 `tiny/` 或 `small/`。将 `assetBaseUrl` 指向它们的共同父目录。
+`assetBaseUrl` 只控制 ONNX Runtime 的加载位置，模型和字典始终由 `model` 决定。默认使用主包内的运行时。自托管时，将主包的 `dist/assets/ort/` 复制到资源根目录下的 `ort/`，再将 `assetBaseUrl` 指向它的父目录。
 
 ```ts
-const runtime = createOcrSelect({
+import { createImgTextSelection, JSDELIVR_MODELS } from 'img-text-selection';
+
+const runtime = createImgTextSelection({
+    model: JSDELIVR_MODELS.ppocrv6Small,
     assetBaseUrl: 'https://cdn.example.com/ocr/v1/',
 });
 ```
 
-也可以传入站内路径（如 `/ocr/`）或相对于页面基准地址的路径。末尾的斜杠可省略。Vue 项目可用 `createOcrSelectPlugin({ runtime })` 传入配置好的实例。
+也可以传入站内路径（如 `/ocr/`）或相对于页面基准地址的路径。末尾的斜杠可省略。Vue 项目可用 `createImgTextSelectionPlugin({ runtime })` 传入配置好的实例。
 
-- 请使用可信的资源地址。跨域部署时需允许应用来源访问这 5 个文件（CORS），并为 `.mjs` 和 `.wasm` 分别设置 `text/javascript` 和 `application/wasm`。
+- 请使用可信的资源地址。跨域托管模型或运行时时，各资源服务器应通过 CORS 允许应用访问对应文件。为 `.mjs` 和 `.wasm` 分别设置 `text/javascript` 和 `application/wasm`。
 - 建议使用带版本号的目录并启用长期 HTTP 缓存。升级时同步更新资源与路径，确保 [ONNX Runtime 的脚本和 WASM 来自同一次构建](https://onnxruntime.ai/docs/tutorials/web/env-flags-and-session-options.html#envwasmwasmpaths)。
 
-### `OcrSelectRuntime`
+### `ImgTextSelectionRuntime`
 
-| 成员                                                           | 说明                                                                                                  |
-| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `attach(target: HTMLImageElement \| string): OcrSelectBinding` | 绑定一张图片；目标可传元素或任意 CSS 选择器（匹配首个 `<img>`），可绑定多张，同一时刻仅一张处于激活态 |
-| `dispose(): Promise<void>`                                     | 释放所有绑定、清空结果缓存并终止 Worker                                                               |
+| 成员                                                                  | 说明                                                                                                  |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `attach(target: HTMLImageElement \| string): ImgTextSelectionBinding` | 绑定一张图片；目标可传元素或任意 CSS 选择器（匹配首个 `<img>`），可绑定多张，同一时刻仅一张处于激活态 |
+| `dispose(): Promise<void>`                                            | 释放所有绑定、清空结果缓存并终止 Worker                                                               |
 
 #### 读取整图、全文和表格
 
@@ -231,7 +233,7 @@ const firstTable = tables[0]; // 第一张表的二维数组
 
 目前支持至少两行两列、带可见横竖边框的正向规则表格。无框、倾斜或含合并单元格的表格可能漏检或错列。
 
-### `OcrSelectBinding`
+### `ImgTextSelectionBinding`
 
 从当前文档移除图片或其父容器时，runtime 会在 `MutationObserver` 回调中自动调用 `binding.dispose()`，其他绑定仍可复用缓存。同一轮 DOM 更新中移到其他位置的图片会保留绑定。已释放的图片再次插入时，需要重新调用 `runtime.attach()`。
 
@@ -239,13 +241,13 @@ const firstTable = tables[0]; // 第一张表的二维数组
 
 | 成员                              | 说明                                             |
 | --------------------------------- | ------------------------------------------------ |
-| `state: OcrSelectState`           | 当前状态（只读）                                 |
+| `state: ImgTextSelectionState`    | 当前状态（只读）                                 |
 | `activate(): Promise<void>`       | 激活文字层；命中缓存时直接呈现，跳过识别         |
 | `deactivate(): void`              | 收起文字层并回到 `idle`                          |
 | `subscribe(listener): () => void` | 订阅状态变化并立即收到当前状态，返回取消订阅函数 |
 | `dispose(): void`                 | 解绑图片并清理该绑定的全部资源                   |
 
-### `OcrSelectState`
+### `ImgTextSelectionState`
 
 | 状态          | 附加字段                      | 说明                             |
 | ------------- | ----------------------------- | -------------------------------- |
@@ -281,7 +283,7 @@ pnpm dev
 
 - **构建工具** — 运行时资源通过 `new URL(..., import.meta.url)` 引用，Vite / Webpack 5+ 会在构建时自动拷贝，请确保产物完整保留包内静态资源
 - **跨域图片** — 识别前会 `fetch` 图片原始字节，跨域图片需返回正确的 CORS 响应头（或使用同源图片）
-- **首次加载** — 首次激活时按需加载模型（PP-OCRv6 Tiny 约 6 MB，PP-OCRv6 Small 约 31 MB）与 ONNX Runtime WASM（约 23 MB），后续能否复用取决于 HTTP 缓存策略。可用 `assetBaseUrl` 指定 CDN，文件大小不变
+- **首次加载** — 首次激活时按需加载模型（PP-OCRv6 Tiny 约 6 MB，PP-OCRv6 Small 约 31 MB）与 ONNX Runtime WASM，后续能否复用取决于 HTTP 缓存策略。
 
 ## License
 

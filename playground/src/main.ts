@@ -1,6 +1,9 @@
-import smallModel from '@img-text-selection/model-ppocrv6-small';
-import { createOcrSelect } from 'img-text-selection';
-import type { OcrSelectBinding, OcrSelectRuntime, OcrSelectState } from 'img-text-selection';
+import { createImgTextSelection, JSDELIVR_MODELS } from 'img-text-selection';
+import type {
+    ImgTextSelectionBinding,
+    ImgTextSelectionRuntime,
+    ImgTextSelectionState,
+} from 'img-text-selection';
 import 'img-text-selection/style.css';
 import salesSlip from './sales-slip.png';
 import settings from './print-bridge.png';
@@ -70,13 +73,13 @@ let mode: Mode = 'getContent';
 let ready = false;
 const models = document.querySelector('#models')!;
 const small = models.querySelector<HTMLInputElement>('[value="ppocrv6-small"]')!;
-let runtime: OcrSelectRuntime;
-let binding: OcrSelectBinding;
+let runtime: ImgTextSelectionRuntime;
+let binding: ImgTextSelectionBinding;
 const closeZoom = setupZoom(image);
 let started = 0;
 
 let duration = '';
-function onStateChange(state: OcrSelectState) {
+function onStateChange(state: ImgTextSelectionState) {
     if (state.status === 'recognizing') started = performance.now();
     if (state.status === 'active') {
         duration = started ? `${((performance.now() - started) / 1000).toFixed(2)} s` : '';
@@ -92,9 +95,13 @@ function onStateChange(state: OcrSelectState) {
     renderStatus();
 }
 
+function selectedModel() {
+    return small.checked ? 'ppocrv6Small' : 'ppocrv6Tiny';
+}
+
 function bindModel() {
-    runtime = createOcrSelect({
-        ...(small.checked && { model: smallModel }),
+    runtime = createImgTextSelection({
+        model: JSDELIVR_MODELS[selectedModel()],
         cache: { maxEntries: 6 },
     });
     binding = runtime.attach(image);
@@ -117,11 +124,11 @@ function renderStatus() {
         status.textContent = zh
             ? `正在识别… 首次需加载约 ${size} MiB 资源`
             : `Recognizing text… About ${size} MiB on first use`;
-        const overlay = document.querySelector('.ocr-select-status');
+        const overlay = document.querySelector('.img-text-selection-status');
         if (overlay) overlay.textContent = zh ? '正在识别文字…' : 'Recognizing text…';
     } else if (state.status === 'active') {
         const time = duration || (zh ? '已缓存' : 'Cached');
-        const lines = document.querySelectorAll('.ocr-select-text-layer text').length;
+        const lines = document.querySelectorAll('.img-text-selection-text-layer text').length;
         const summary = zh
             ? `可拖选复制 · ${lines} 行`
             : `Ready · ${lines} ${lines === 1 ? 'line' : 'lines'}`;
@@ -134,7 +141,7 @@ function renderStatus() {
         status.textContent = zh
             ? '识别失败，请在图片中重试'
             : 'Recognition failed. Click Retry on the image.';
-        const retry = document.querySelector('.ocr-select-retry');
+        const retry = document.querySelector('.img-text-selection-retry');
         if (retry) {
             retry.textContent = zh ? '重试' : 'Retry';
             retry.parentElement?.replaceChildren(zh ? '文字识别失败' : 'Recognition failed', retry);
@@ -364,15 +371,13 @@ document
     .addEventListener('click', () => document.body.classList.toggle('dark'));
 
 function modelSnippet() {
-    return small.checked
-        ? `import small from '@img-text-selection/model-ppocrv6-small';
-
-const runtime = createOcrSelect({ model: small });`
-        : 'const runtime = createOcrSelect();';
+    return `const runtime = createImgTextSelection({
+    model: JSDELIVR_MODELS.${selectedModel()},
+});`;
 }
 
 const snippets = [
-    () => `import { createOcrSelect } from 'img-text-selection';
+    () => `import { createImgTextSelection, JSDELIVR_MODELS } from 'img-text-selection';
 import 'img-text-selection/style.css';
 
 ${modelSnippet()}
@@ -382,13 +387,13 @@ const binding = runtime.attach(photo);
 await binding.activate();`,
     () => `// main.ts
 import { createApp } from 'vue';
-import { createOcrSelect } from 'img-text-selection';
-import { createOcrSelectPlugin } from 'img-text-selection/vue';
+import { createImgTextSelection, JSDELIVR_MODELS } from 'img-text-selection';
+import { createImgTextSelectionPlugin } from 'img-text-selection/vue';
 import 'img-text-selection/style.css';
 import App from './App.vue';
 
 ${modelSnippet()}
-createApp(App).use(createOcrSelectPlugin({ runtime })).mount('#app');
+createApp(App).use(createImgTextSelectionPlugin({ runtime })).mount('#app');
 
 // ${zh ? '在 App.vue 的 <template> 内使用' : 'Inside <template> in App.vue'}
 // <img v-img-text-selection src="/photo.png" alt="${zh ? '示例' : 'Example'}" />`,
@@ -397,9 +402,6 @@ const code = document.querySelector('pre code')!;
 const languages = document.querySelectorAll<HTMLButtonElement>('#languages button');
 let snippet = 0;
 function renderSnippet() {
-    document.querySelector('.install code')!.textContent = small.checked
-        ? 'npm install img-text-selection @img-text-selection/model-ppocrv6-small'
-        : 'npm install img-text-selection';
     code.textContent = snippets[snippet]!();
 }
 languages.forEach((button, index) => {

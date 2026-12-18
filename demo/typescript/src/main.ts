@@ -1,4 +1,4 @@
-import { createOcrSelect, type OcrSelectState } from 'img-text-selection'
+import { createImgTextSelection, type ImgTextSelectionState } from 'img-text-selection'
 import 'img-text-selection/style.css'
 import sampleUrl from './sample.png'
 import './style.css'
@@ -13,11 +13,11 @@ if (!image || !status) {
 const statusElement = status
 image.src = sampleUrl
 
-const runtime = createOcrSelect()
+const runtime = createImgTextSelection()
 let unsubscribe = () => {}
 const binding = runtime.attach(image)
 
-function renderState(state: OcrSelectState): void {
+function renderState(state: ImgTextSelectionState): void {
     statusElement.dataset.status = state.status
     if (state.status === 'recognizing') statusElement.textContent = '正在识别…'
     else if (state.status === 'active') {

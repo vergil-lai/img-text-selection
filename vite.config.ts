@@ -9,7 +9,7 @@ function builtInAssetUrls(): Plugin {
         renderChunk(code) {
             let replacements = 0;
             const transformed = code.replace(
-                /(["'])__OCR_SELECT_ASSET__(\.\/[^"']+)\1/g,
+                /(["'])__IMG_TEXT_SELECTION_ASSET__(\.\/[^"']+)\1/g,
                 (_match, _quote, path: string) => {
                     replacements += 1;
                     return `new URL(${JSON.stringify(path)}, import.meta.url).href`;
@@ -33,7 +33,7 @@ export default defineConfig({
             async closeBundle() {
                 await cp(
                     resolve(import.meta.dirname, 'runtime-assets/ort'),
-                    resolve(import.meta.dirname, 'dist/assets/ocr-select/ort'),
+                    resolve(import.meta.dirname, 'dist/assets/ort'),
                     { recursive: true },
                 );
             },

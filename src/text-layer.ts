@@ -55,7 +55,7 @@ export class SelectableTextLayer {
         this.element = document.createElementNS(SVG_NAMESPACE, 'svg');
         this.element.setAttribute('viewBox', `0 0 ${size.width} ${size.height}`);
         this.element.setAttribute('preserveAspectRatio', 'none');
-        this.element.classList.add('ocr-select-text-layer');
+        this.element.classList.add('img-text-selection-text-layer');
         for (const line of lines) this.element.append(lineElement(line));
     }
 

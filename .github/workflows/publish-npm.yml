@@ -52,16 +52,30 @@ jobs:
 
             - name: Publish new model versions before the main package
               run: |
+                  unpack_model() {
+                    local spec="$1" target="$2" archive
+                    mkdir "$target"
+                    archive=$(npm pack "$spec" --ignore-scripts --silent --pack-destination "$target")
+                    tar -xzf "$target/$archive" -C "$target"
+                    # Ignore only the README at the package root.
+                    rm -f "$target/package/README.md"
+                  }
+
                   for size in tiny small; do
                     directory="./runtime-assets/$size"
                     spec=$(node -p "const pkg = require('$directory/package.json'); pkg.name + '@' + pkg.version")
                     if published=$(npm view "$spec" dist.integrity 2>/dev/null); then
-                      local_integrity=$(npm pack "$directory" --dry-run --json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8'))[0].integrity")
+                      local_integrity=$(npm pack "$directory" --ignore-scripts --dry-run --json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8'))[0].integrity")
                       if [ "$published" != "$local_integrity" ]; then
-                        echo "::error::$spec differs from the registry. Check the package and bump the model version if needed."
-                        exit 1
+                        tmp=$(mktemp -d "$RUNNER_TEMP/model-$size.XXXXXX")
+                        unpack_model "$spec" "$tmp/published"
+                        unpack_model "$directory" "$tmp/local"
+                        if ! git diff --no-index --name-status --exit-code "$tmp/published/package" "$tmp/local/package"; then
+                          echo "::error::$spec differs from the registry beyond README.md. Bump the model version before publishing."
+                          exit 1
+                        fi
                       fi
-                      echo "$spec already published with matching integrity"
+                      echo "$spec already published with matching contents (excluding README.md)"
                     else
                       npm publish "$directory" --provenance --access public
                     fi
