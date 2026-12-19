@@ -1,4 +1,4 @@
-# 图片组件接入指南
+# UI Framework Integration Examples（UI 框架接入示例）
 
 [返回 README](../README_zh.md) · [English](./integrations.md)
 
@@ -12,6 +12,13 @@
 | 只有 CSS 背景图                                            | 先切换成能渲染 `<img>` 的组件配置。                                    |
 
 委托默认匹配 `img`。装饰图、图标和占位图也可能是 `img`，可用 `selector` 只匹配业务指定的图片。遮罩、按钮或 SVG 收到点击时不会自动寻找下方的图片。
+
+## 如何选择绑定方式
+
+**验证范围** 本库的 Vue 和 React 适配器有单元测试及服务端渲染测试。以下第三方组件示例供接入时参考，未逐一在完整应用中验证。请在所用版本中检查最终 DOM、点击目标和图片地址。
+
+- 对原生图片使用 `runtime.attach(image)`。Vue 可以使用 `v-img-text-selection`，或将 `useImgTextSelection()` 的 `imageRef` 作为模板引用。React 将同名 Hook 返回的回调 ref 直接传给 `<img ref={ref} />`。参见[原生图片示例](../README_zh.md#框架接入)。
+- 对组件内的图片或后续插入的图片，在稳定的 HTML 外层使用 `runtime.delegate(container)`、Vue 的 `.delegate` 修饰符或两端的 `useImgTextSelectionDelegate()`。委托只响应直接点到图片的事件，即使实例设置了手动模式也是如此。
 
 ## Next.js
 
@@ -104,7 +111,7 @@ app.use(createImgTextSelectionPlugin());
 
 ### Naive UI
 
-使用 [`n-image`](https://www.naiveui.com/en-US/os-theme/components/image) 的 `preview-disabled` 关闭预览。通过 `img-props` 给内部图片添加自己的类名，就能在同一个容器里排除其他图片。
+使用 [`n-image`](https://github.com/tusen-ai/naive-ui/blob/main/src/image/demos/enUS/index.demo-entry.md) 的 `preview-disabled` 关闭预览。通过 `img-props` 给内部图片添加自己的类名，就能在同一个容器里排除其他图片。
 
 ```vue
 <template>

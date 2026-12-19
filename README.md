@@ -2,31 +2,19 @@
 
 [![npm version](https://img.shields.io/npm/v/img-text-selection)](https://www.npmjs.com/package/img-text-selection)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Live demo](https://img.shields.io/badge/Live-Demo-6246ec)](https://img-text-selection.pages.dev/)
+[![Live demo](https://img.shields.io/badge/Live-Demo-6246ec)](https://img-text-selection.vergil.page/)
 
 **English** · [简体中文](./README_zh.md)
 
 > Select and copy text directly from images on the web.
 
-`img-text-selection` adds a selectable text layer to an `<img>` element. Click an image to run OCR in your browser, then drag to select text, double-click a word, or copy a passage as you would on a web page. The library processes images locally without uploading them or calling an external OCR service.
+`img-text-selection` is a JavaScript and TypeScript library that adds a selectable text layer to an existing `<img>`. Drag to select and copy text as you would on an HTML page. OCR runs in the browser without an OCR backend or image uploads to a recognition service. Use it with vanilla JavaScript, Vue 3 or React.
 
-## Features
-
-- **Local processing.** Images and recognition results stay in the browser.
-- **Local OCR assets.** The main package includes ONNX Runtime and installs the separate PP-OCRv6 Tiny package by default. PP-OCRv6 Small is optional.
-- **Hardware acceleration.** The runtime uses WebGPU when available and falls back to WebAssembly (WASM) SIMD.
-- **Native text selection.** Each line follows the position and angle of the text in the image, including tilted lines.
-- **Background recognition.** A Web Worker runs inference so the page stays responsive.
-- **Configurable caching.** Reuse results by image URL and intrinsic dimensions. Set the maximum number of entries and their lifetime.
-- **TypeScript, Vue 3 and React.** Includes types, Vue directives, composables and React hooks.
-
-## How it works
-
-- **`ImgTextSelectionRuntime`** manages the OCR worker, model sessions, and result cache. Call `attach()` to bind an image.
-- **`ImgTextSelectionBinding`** handles clicks, starts recognition, renders the text layer, and manages selection for one image.
-- **The worker** receives the image bytes through a zero-copy `postMessage` transfer. It detects and recognizes text in the background while the main thread renders the text layer.
+[Live demo](https://img-text-selection.vergil.page/) · [Quick start](#quick-start) · [API](#api) · [UI examples](./guides/integrations.md) · [FAQ](./guides/faq.md) · [OCR comparison](./guides/comparison.md)
 
 ## Installation
+
+### npm
 
 ```bash
 npm install img-text-selection
@@ -34,9 +22,12 @@ npm install img-text-selection
 
 The main package depends on `@img-text-selection/model-ppocrv6-tiny`. Your bundler emits the model assets from `node_modules`. Installation leaves your project’s `public` directory untouched.
 
-### Optional skill for AI coding agents
+### AI Coding Agent Skill (Optional)
 
 Install the `img-text-selection` skill in your app to help your agent choose an integration, preserve image previews and troubleshoot OCR.
+
+<details>
+<summary>Show the skill installation command</summary>
 
 ```bash
 npx skills add vergil-lai/img-text-selection --skill img-text-selection
@@ -44,16 +35,26 @@ npx skills add vergil-lai/img-text-selection --skill img-text-selection
 
 The skill provides instructions for your agent. Install the npm package separately as shown above.
 
+</details>
+
 ## Quick start
 
-### Vanilla TypeScript or JavaScript
+### Vanilla JavaScript or TypeScript
 
-```ts
-import { createImgTextSelection, type ImgTextSelectionState } from 'img-text-selection';
+Add `<img id="document" src="/document.png" alt="Document" />` to your page, then bind it in your app entry point. Click the image to run OCR and drag to select text to copy.
+
+```js
+import { createImgTextSelection } from 'img-text-selection';
 import 'img-text-selection/style.css';
 
 const runtime = createImgTextSelection();
-const binding = runtime.attach('#document'); // Accepts a CSS selector or an HTMLImageElement.
+const binding = runtime.attach('#document');
+```
+
+For automatic recognition, call `await binding.activate()` once the image has loaded. Optionally, track state changes in TypeScript.
+
+```ts
+import type { ImgTextSelectionState } from 'img-text-selection';
 
 // The listener receives the current state immediately, then each subsequent change.
 const unsubscribe = binding.subscribe((state: ImgTextSelectionState) => {
@@ -75,16 +76,28 @@ const unsubscribe = binding.subscribe((state: ImgTextSelectionState) => {
             break;
     }
 });
-
-// Optional. Omit this call to wait for the user to click the image.
-await binding.activate();
-
-// Run these cleanup calls when the page or component unmounts.
-unsubscribe();
-await runtime.dispose();
 ```
 
-### Manual activation and event delegation
+Call `unsubscribe()` on unmount and `await runtime.dispose()` when you are done with the runtime.
+
+## Features
+
+- **Text and table selection.** Native selections follow each line, including tilted text. Drag across cells in a bordered grid to copy an HTML table and tab-separated text (TSV).
+- **In-browser OCR.** ONNX Runtime Web runs in a Web Worker with WebGPU acceleration and a WebAssembly SIMD fallback.
+- **Models and caching.** Use the default PP-OCRv6 Tiny package, opt into Small, or configure detection and recognition assets separately. Cache results by image URL and intrinsic dimensions with configurable capacity and lifetime.
+- **Frontend integration.** Use TypeScript declarations, Vue directives and composables, or React hooks. Event delegation covers dynamically inserted images.
+
+## Use cases
+
+Copy an error message from a screenshot in a knowledge base or chat, quote a paragraph from a scanned page in a document viewer, or select rows from a sales slip in an ERP system and paste them into a spreadsheet for review.
+
+## How it works
+
+1. When you click a bound image, the runtime reads the image using `fetch` or your `readImage` callback and transfers the bytes to a module worker.
+2. The worker loads models and a dictionary on demand, detects text regions, recognizes each line and looks for visible grid lines to identify cells.
+3. The main thread positions an SVG text layer over the image using the recognized text and coordinates. Drag to select text or cells and press Ctrl+C or ⌘C to copy.
+
+## Manual activation and event delegation
 
 `attach()` binds one native image. A selector uses only the first match, which must be an `img`. The binding's `trigger` overrides the runtime setting, which defaults to `'click'`. Manual mode keeps load and source-change handling and leaves clicks available for previews.
 
@@ -105,6 +118,8 @@ const off = gallery.subscribe((state, image) => console.log(state.status, image?
 ```
 
 While idle, `state.status` is `idle` and both `activeImage` and `activeBinding` are `null`. Subscribers receive the current state immediately. Call `off()` to unsubscribe, `gallery.deactivate()` to close the layer and `gallery.dispose()` to remove the listener and release owned bindings. Delegated bindings are also released when images leave the container. A delegation borrows existing explicit bindings in the same runtime. Exclude manual images from the selector for button-only activation.
+
+## Framework integration
 
 ### Vue 3 directive
 
@@ -407,7 +422,7 @@ Call `binding.dispose()` explicitly to unbind immediately or to release an image
 
 ## Run the demo
 
-[Open the live demo](https://img-text-selection.pages.dev/) to try the [PrintBridge](https://github.com/vergil-lai/print-bridge) screenshots, drop in an image, or paste a screenshot. The source is in [playground](./playground).
+[Open the live demo](https://img-text-selection.vergil.page/) to try the [PrintBridge](https://github.com/vergil-lai/print-bridge) screenshots, drop in an image, or paste a screenshot. The source is in [playground](./playground).
 
 ```bash
 pnpm install
@@ -417,15 +432,39 @@ pnpm install
 pnpm dev
 ```
 
-Open the local URL printed in the terminal. The playground automatically recognizes a sample sales slip with fictional data. Drag to select text or cells and copy with your usual keyboard shortcut. **Get text** and **Get tables** copy the results and log them to the browser console. Open **Preview & copy** to inspect the whole image, tables or plain text and test pasting. Use the expand button to enlarge the image, the plus and minus buttons to zoom, and `Esc` to return. Both minimal examples start OCR on click.
+Open the local URL printed in the terminal. The playground automatically recognizes a PrintBridge screenshot. Select **Sales slip** to try a table with fictional data. Drag to select text or cells and copy with your usual keyboard shortcut. **Get text** and **Get tables** copy the results and log them to the browser console. Open **Preview & copy** to inspect the whole image, tables or plain text and test pasting. Use the expand button to enlarge the image, the plus and minus buttons to zoom, and `Esc` to return. Both minimal examples start OCR on click.
 
-The playground starts in Simplified Chinese if your browser prefers Chinese, or in English otherwise. Use the **EN** or **中文** button in the header to switch languages. The playground remembers your choice in this browser.
+Use **EN** or **中文** in the header to switch between English (`/`) and Simplified Chinese (`/zh/`). The playground loads model and ONNX Runtime assets from jsDelivr.
 
 ## Integration notes
 
 - **Bundlers.** The runtime references assets with `new URL(..., import.meta.url)`. Vite and Webpack 5+ copy these files during the build. Check that your deployment includes all of them.
 - **Cross-origin images.** The default reader requires CORS permission. You can also use [`readImage`](#readimage) to load bytes from a same-origin endpoint.
 - **First load.** The first activation loads the selected models (about 6 MB for PP-OCRv6 Tiny or 31 MB for PP-OCRv6 Small) and ONNX Runtime WASM. HTTP caching determines whether later visits reuse them.
+
+## FAQ
+
+### Do I need an OCR server or image uploads?
+
+No. The browser reads the image and runs inference locally. It still needs to load models and runtime files on first use.
+
+### Can it work offline?
+
+Yes, if the page, image, worker, models, dictionary and runtime files remain available offline. Your app needs to arrange offline caching.
+
+### What if WebGPU is unavailable?
+
+The library tries WebAssembly SIMD. The browser also needs `createImageBitmap` and `OffscreenCanvas` in a worker.
+
+### Can I copy a table from a screenshot into Excel?
+
+Yes. Select cells in a clearly bordered grid and paste into Excel. Copying provides HTML and TSV without creating an XLSX file.
+
+### Why does a cross-origin image display but fail OCR?
+
+Displaying an image and reading its bytes with `fetch` require different permissions. Check the CORS response headers for the actual image URL. If you cannot configure the image server, see the [`readImage` example](#readimage).
+
+[More questions about languages, models, licensing and previews](./guides/faq.md)
 
 ## License
 

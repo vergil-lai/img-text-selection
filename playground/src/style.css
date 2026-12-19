@@ -108,6 +108,9 @@ nav {
     padding: 8px;
 }
 #language {
+    display: flex;
+    align-items: center;
+    border-radius: 7px;
     height: 36px;
     min-width: 46px;
     justify-content: center;
@@ -594,7 +597,7 @@ code {
     }
 }
 @media (max-width: 365px) {
-    nav a {
+    nav a:not(#language) {
         display: none;
     }
 }

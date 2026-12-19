@@ -1,0 +1,29 @@
+# img-text-selection
+
+> Select and copy text and table cells directly from images in a web browser.
+
+This JavaScript and TypeScript library overlays selectable text on existing images. OCR runs locally with ONNX Runtime Web. First use requires access to model and runtime assets. Table selection targets upright grids with visible borders.
+
+## Documentation
+
+- [Repository](https://github.com/vergil-lai/img-text-selection)
+- [English README](https://raw.githubusercontent.com/vergil-lai/img-text-selection/main/README.md)
+- [简体中文说明](https://raw.githubusercontent.com/vergil-lai/img-text-selection/main/README_zh.md)
+- [Quick start](https://github.com/vergil-lai/img-text-selection/blob/main/README.md#quick-start)
+- [API](https://github.com/vergil-lai/img-text-selection/blob/main/README.md#api)
+- [FAQ](https://raw.githubusercontent.com/vergil-lai/img-text-selection/main/guides/faq.md)
+- [UI framework integration examples](https://raw.githubusercontent.com/vergil-lai/img-text-selection/main/guides/integrations.md)
+- [OCR comparison](https://raw.githubusercontent.com/vergil-lai/img-text-selection/main/guides/comparison.md)
+
+## Examples
+
+- [Interactive playground](https://img-text-selection.vergil.page/)
+- [中文体验页](https://img-text-selection.vergil.page/zh/)
+- [JavaScript](https://github.com/vergil-lai/img-text-selection/blob/main/README.md#vanilla-javascript-or-typescript)
+- [Vue](https://github.com/vergil-lai/img-text-selection/blob/main/README.md#vue-3-directive)
+- [React](https://github.com/vergil-lai/img-text-selection/blob/main/README.md#react-18--19)
+
+## Package
+
+- [npm](https://www.npmjs.com/package/img-text-selection)
+- [License](https://raw.githubusercontent.com/vergil-lai/img-text-selection/main/LICENSE)

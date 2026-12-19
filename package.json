@@ -1,17 +1,25 @@
 {
     "name": "img-text-selection",
     "version": "0.3.1",
-    "description": "Local browser image text selection powered by PP-OCRv6 Tiny and Small.",
+    "description": "Select and copy text and table cells directly from images with in-browser OCR. Use JavaScript, TypeScript, Vue or React with WebGPU or WebAssembly.",
     "keywords": [
-        "browser",
+        "browser-ocr",
+        "image-text-selection",
+        "image-to-text",
         "ocr",
-        "onnx",
-        "pp-ocrv6",
-        "text-selection",
-        "wasm",
+        "onnxruntime-web",
+        "paddleocr",
+        "react",
+        "screenshot-ocr",
+        "selectable-text",
+        "table-extraction",
+        "text-overlay",
+        "typescript",
+        "vue",
+        "webassembly",
         "webgpu"
     ],
-    "homepage": "https://github.com/vergil-lai/img-text-selection#readme",
+    "homepage": "https://img-text-selection.vergil.page/",
     "bugs": {
         "url": "https://github.com/vergil-lai/img-text-selection/issues"
     },

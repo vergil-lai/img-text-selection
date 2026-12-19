@@ -1,10 +1,62 @@
+import { Window } from 'happy-dom';
 import { defineConfig } from 'vite';
 import pkg from '../package.json' with { type: 'json' };
+import { localize } from './src/language.ts';
 
 const ortBase = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${pkg.devDependencies['onnxruntime-web']}/dist/`;
 
+function renderPage(html: string, zh: boolean, image: string) {
+    const window = new Window({
+        settings: {
+            disableJavaScriptEvaluation: true,
+            disableCSSFileLoading: true,
+            disableJavaScriptFileLoading: true,
+        },
+    });
+    const doc = new window.DOMParser().parseFromString(html, 'text/html');
+    doc.querySelector('meta[property="og:image"]')!.setAttribute(
+        'content',
+        new URL(image, pkg.homepage).href,
+    );
+    localize(doc as unknown as Document, zh);
+    const page = '<!doctype html>\n' + doc.documentElement.outerHTML;
+    void window.happyDOM.close();
+    return page;
+}
+
 export default defineConfig({
     plugins: [
+        {
+            name: 'playground-pages',
+            enforce: 'post',
+            transformIndexHtml(html, ctx) {
+                if (ctx.server) {
+                    return renderPage(
+                        html,
+                        ctx.originalUrl?.startsWith('/zh/') ?? false,
+                        '/src/sales-slip.png',
+                    );
+                }
+            },
+            generateBundle: {
+                order: 'post',
+                handler(_, bundle) {
+                    const page = bundle['index.html'];
+                    const image = Object.keys(bundle).find((file) =>
+                        file.startsWith('assets/sales-slip-'),
+                    );
+                    if (page?.type !== 'asset' || !image)
+                        throw new Error('Missing playground page or sales slip');
+                    const html = String(page.source);
+                    page.source = renderPage(html, false, image);
+                    this.emitFile({
+                        type: 'asset',
+                        fileName: 'zh/index.html',
+                        source: renderPage(html, true, image),
+                    });
+                },
+            },
+        },
         {
             name: 'playground-ort-cdn',
             enforce: 'pre',

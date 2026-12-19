@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://img-text-selection.vergil.page/sitemap.xml

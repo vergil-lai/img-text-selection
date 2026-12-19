@@ -2,31 +2,19 @@
 
 [![npm version](https://img.shields.io/npm/v/img-text-selection)](https://www.npmjs.com/package/img-text-selection)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![在线体验](https://img.shields.io/badge/Live-Demo-6246ec)](https://img-text-selection.pages.dev/)
+[![在线体验](https://img.shields.io/badge/Live-Demo-6246ec)](https://img-text-selection.vergil.page/zh/)
 
 [English](./README.md) · **简体中文**
 
-> 识别之后，直接选择 —— 让网页图片里的文字和表格可拖选、可复制。
+> 像选中普通网页文字一样，直接在图片上拖选和复制文字。
 
-img-text-selection 为页面中的 `<img>` 带来与普通文字一致的阅读体验：点击图片后，OCR 在浏览器本地完成，并生成与原图逐行对齐的文字层，之后就可以像选中普通网页文字一样拖选、双击选词、复制图片里的内容。识别全程在浏览器内运行，图片不会上传到任何服务器，无需自建或调用远程 OCR API。
+`img-text-selection` 是一个 JavaScript / TypeScript 库，可为现有的 `<img>` 添加可选择的文字层。OCR 在浏览器内运行，无需 OCR 后端，也不会把图片上传给识别服务。可以直接使用原生 JavaScript，也可以接入 Vue 3 或 React。
 
-## 特性
-
-- **完全本地，隐私友好** — 识别在浏览器内的 Web Worker 中执行，图片与识别数据不出本地
-- **本地模型** — 主包内置 ONNX Runtime，默认安装独立的 PP-OCRv6 Tiny 模型包，PP-OCRv6 Small 按需获取
-- **WebGPU 优先，WASM 自动回退** — 支持时启用 WebGPU 加速，否则回退到 WASM SIMD，主流现代浏览器均可运行
-- **原生选择体验** — 文字层逐行对齐原图（含倾斜文本行自动旋转），拖选、复制的行为与普通网页文字一致
-- **不阻塞主线程** — 推理流水线在模块 Worker 中运行，页面交互保持流畅
-- **结果缓存** — 按图片地址与原始尺寸复用识别结果，可设置缓存条数和有效期
-- **TypeScript、Vue 3 和 React** — 提供类型声明、Vue 指令、Composable 和 React Hooks
-
-## 工作原理
-
-- **`ImgTextSelectionRuntime`** — 调度中心：管理 OCR Worker、模型会话与识别结果缓存，通过 `attach()` 将任意 `<img>` 纳入管理
-- **`ImgTextSelectionBinding`** — 单张图片的生命周期：监听点击、驱动识别、渲染覆盖层并托管选择交互
-- **Worker 引擎** — 图片字节经 `postMessage` 零拷贝转入模块 Worker，检测 → 识别流水线在后台执行，主线程只负责渲染文字层
+[在线体验](https://img-text-selection.vergil.page/zh/) · [快速开始](#快速开始) · [API](#api) · [组件接入](./guides/integrations_zh.md) · [常见问题](./guides/faq_zh.md) · [OCR 方案对比](./guides/comparison_zh.md)
 
 ## 安装
+
+### npm
 
 ```bash
 npm install img-text-selection
@@ -38,22 +26,35 @@ npm install img-text-selection
 
 在应用项目中安装 `img-text-selection` Skill，帮助编程助手选择接入方式、保留图片预览并排查 OCR 问题。
 
+<details>
+<summary>查看 Skill 安装命令</summary>
+
 ```bash
 npx skills add vergil-lai/img-text-selection --skill img-text-selection
 ```
 
 Skill 只为编程助手提供接入指导。应用仍需按上方命令安装 npm 包。
 
+</details>
+
 ## 快速开始
 
-### 原生 TypeScript / JavaScript
+### 原生 JavaScript / TypeScript
 
-```ts
-import { createImgTextSelection, type ImgTextSelectionState } from 'img-text-selection';
+在页面中放入 `<img id="document" src="/document.png" alt="文档" />`，再在应用入口绑定图片。点击图片开始识别，拖选文字后即可复制。
+
+```js
+import { createImgTextSelection } from 'img-text-selection';
 import 'img-text-selection/style.css';
 
 const runtime = createImgTextSelection();
-const binding = runtime.attach('#document'); // 传 CSS 选择器或 HTMLImageElement 均可
+const binding = runtime.attach('#document');
+```
+
+需要自动识别时，等图片加载完成后调用 `await binding.activate()`。以下 TypeScript 示例可选，用于观察状态变化。
+
+```ts
+import type { ImgTextSelectionState } from 'img-text-selection';
 
 // 订阅状态变化（立即收到当前状态）
 const unsubscribe = binding.subscribe((state: ImgTextSelectionState) => {
@@ -75,16 +76,28 @@ const unsubscribe = binding.subscribe((state: ImgTextSelectionState) => {
             break;
     }
 });
-
-// 主动激活文字层；也可以什么都不做，等用户点击图片自动触发
-await binding.activate();
-
-// 页面卸载时释放整个 runtime 及其所有绑定
-unsubscribe();
-await runtime.dispose();
 ```
 
-### 手动激活和事件委托
+组件卸载时调用 `unsubscribe()` 取消订阅。用完实例后调用 `await runtime.dispose()`。
+
+## 特性
+
+- **选中文字和表格。** 原生选区沿文字行对齐，支持倾斜文字。拖选有边框表格中的单元格，复制为 HTML 表格和制表符分隔的文本（TSV）。
+- **浏览器本地 OCR。** 在 Web Worker 中运行 ONNX Runtime Web，优先使用 WebGPU，无法使用时回退到 WebAssembly SIMD。
+- **模型与缓存。** 默认安装 PP-OCRv6 Tiny，可选 Small，也可以分别指定检测和识别资源。按图片地址和原始尺寸缓存结果，条数和有效期可配置。
+- **前端接入。** 提供 TypeScript 类型、Vue 指令与组合式函数、React Hooks。容器事件委托也适用于动态插入的图片。
+
+## 使用场景
+
+在知识库或聊天记录里，用户可以直接从截图复制报错信息。在扫描件查看器中，可以选中一段原文。在 ERP 中，可以从销售单截图框选几行数据，粘贴到电子表格中核对。
+
+## 工作原理
+
+1. 点击绑定的图片时，运行时读取浏览器选中的图片资源，将字节传给模块 Worker。
+2. Worker 按需加载模型和字典，检测文字位置，逐行识别，并根据可见网格线划分表格。
+3. 主线程根据文字和坐标在原图上叠加 SVG 文字层。用鼠标拖选文字或单元格，按 Ctrl+C 或 ⌘C 复制。
+
+## 手动激活和事件委托
 
 `attach()` 绑定一张原生图片。选择器只取第一个匹配元素，该元素必须是 `img`。`trigger` 优先使用单次绑定的配置，其次使用 runtime 的配置，默认值为 `'click'`。手动模式保留加载和换图处理，点击可留给业务预览。
 
@@ -105,6 +118,8 @@ const off = gallery.subscribe((state, image) => console.log(state.status, image?
 ```
 
 空闲时 `state.status` 为 `idle`，`activeImage` 和 `activeBinding` 均为 `null`。订阅会立即返回当前状态，调用 `off()` 取消。`gallery.deactivate()` 关闭当前图层，`gallery.dispose()` 解除监听并释放自己创建的绑定。图片移出容器时也会释放委托创建的绑定。若同一 runtime 已有显式绑定，委托会借用它。要让手动图片只响应按钮，请用选择器排除它。
+
+## 框架接入
 
 ### Vue 3 指令
 
@@ -407,7 +422,7 @@ const firstTable = tables[0]; // 第一张表的二维数组
 
 ## 运行 Demo
 
-[打开在线 Demo](https://img-text-selection.pages.dev/) 即可体验，也可以拖入本地图片或直接粘贴截图。体验页源码位于 [playground](./playground)，示例包括使用虚构数据的销售单和 [PrintBridge](https://github.com/vergil-lai/print-bridge) 截图。
+[打开在线 Demo](https://img-text-selection.vergil.page/zh/) 即可体验，也可以拖入本地图片或直接粘贴截图。体验页源码位于 [playground](./playground)，示例包括使用虚构数据的销售单和 [PrintBridge](https://github.com/vergil-lai/print-bridge) 截图。
 
 ```bash
 pnpm install
@@ -417,15 +432,39 @@ pnpm install
 pnpm dev
 ```
 
-打开终端输出的本地地址，Playground 会自动识别销售单。拖选文字或单元格后可用系统快捷键复制。点击「获取文字」或「获取表格」会复制结果并用 `console.log` 输出到浏览器控制台。「预览与复制」可以查看整图、表格或纯文本，并测试粘贴。点击放大按钮进入大图，使用加减按钮缩放，按 Esc 返回。两个最小接入示例仍需点击图片启动 OCR。
+打开终端输出的本地地址，Playground 会自动识别 PrintBridge 截图，切换到「销售单」可体验表格选择。拖选文字或单元格后可用系统快捷键复制。点击「获取文字」或「获取表格」会复制结果并用 `console.log` 输出到浏览器控制台。「预览与复制」可以查看整图、表格或纯文本，并测试粘贴。点击放大按钮进入大图，使用加减按钮缩放，按 Esc 返回。两个最小接入示例仍需点击图片启动 OCR。
 
-浏览器首选语言为中文时，体验页默认显示简体中文，其他语言默认显示英文。点击顶栏的 **EN** 或 **中文** 可切换语言，当前浏览器会记住你的选择。
+英文版位于 `/`，简体中文版位于 `/zh/`。点击顶栏的 **EN** 或 **中文** 切换语言。体验页从 jsDelivr 加载模型和 ONNX Runtime 资源。
 
 ## 注意事项
 
 - **构建工具** — 运行时资源通过 `new URL(..., import.meta.url)` 引用，Vite / Webpack 5+ 会在构建时自动拷贝，请确保产物完整保留包内静态资源
 - **跨域图片** — 默认读取需要图片服务器允许 CORS，也可用 [`readImage`](#readimage) 从同源接口读取。
 - **首次加载** — 首次激活时按需加载模型（PP-OCRv6 Tiny 约 6 MB，PP-OCRv6 Small 约 31 MB）与 ONNX Runtime WASM，后续能否复用取决于 HTTP 缓存策略。
+
+## 常见问题
+
+### 需要搭建 OCR 服务或上传图片吗？
+
+不需要。浏览器读取图片并在本地推理，首次使用仍需加载模型和运行时文件。
+
+### 可以离线使用吗？
+
+可以，前提是离线时仍能访问页面、图片、Worker、模型、字典和运行时文件。应用需要自行准备离线缓存。
+
+### 没有 WebGPU 怎么办？
+
+库会尝试 WebAssembly SIMD。浏览器还需在 Worker 中支持 `createImageBitmap` 和 `OffscreenCanvas`。
+
+### 能把截图中的表格复制到 Excel 吗？
+
+可以框选有清晰边框的单元格并粘贴到 Excel。复制内容包含 HTML 和 TSV，不生成 XLSX 文件。
+
+### 为什么能显示跨域图片，却无法识别？
+
+显示图片和用 `fetch` 读取图片的权限不同。请检查实际图片地址的 CORS 响应头。若无法配置图片服务器，可参考 [`readImage` 示例](#readimage)。
+
+[更多问题，包括语言、模型、许可和组件预览](./guides/faq_zh.md)
 
 ## License
 

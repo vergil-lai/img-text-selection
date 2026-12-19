@@ -3,15 +3,53 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title data-zh="让网页图片中的文字可以直接选中和复制 | img-text-selection">
+            Select and Copy Text from Images in JavaScript | img-text-selection
+        </title>
         <meta
             name="description"
-            content="Select and copy text directly from images. Try local OCR in your browser and explore TypeScript and Vue 3 examples."
-            data-zh="在浏览器本地自动识别图片，放大、拖选和复制图片中的文字。试用 img-text-selection 的原生 TypeScript 和 Vue 3 接入示例。"
+            content="Try local OCR in your browser. Select and copy text or table cells from images with WebGPU or WebAssembly, without uploading images to an OCR server."
+            data-zh="在线体验浏览器本地 OCR。使用 WebGPU 或 WebAssembly 识别图片，直接拖选和复制文字或表格单元格，无需将图片上传到 OCR 服务器。"
         />
         <link rel="icon" href="/src/mark.svg" />
-        <title data-zh="图片文字选择 · img-text-selection">
-            Select text in images · img-text-selection
-        </title>
+        <link rel="canonical" href="https://img-text-selection.vergil.page/" />
+        <link rel="alternate" hreflang="en" href="https://img-text-selection.vergil.page/" />
+        <link rel="alternate" hreflang="zh-CN" href="https://img-text-selection.vergil.page/zh/" />
+        <link rel="alternate" hreflang="x-default" href="https://img-text-selection.vergil.page/" />
+        <link rel="describedby" href="/llms.txt" />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="img-text-selection" />
+        <meta property="og:title" />
+        <meta property="og:description" />
+        <meta property="og:url" />
+        <meta property="og:locale" />
+        <meta property="og:image" />
+        <meta
+            property="og:image:alt"
+            content="Sample sales slip with a bordered table of items"
+            data-zh="带有商品明细表的示例销售单"
+        />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" />
+        <meta name="twitter:description" />
+        <meta name="twitter:image" />
+        <meta name="twitter:image:alt" />
+        <script type="application/ld+json">
+            {
+                "@context": "https://schema.org",
+                "@type": "SoftwareSourceCode",
+                "name": "img-text-selection",
+                "codeRepository": "https://github.com/vergil-lai/img-text-selection",
+                "programmingLanguage": ["TypeScript", "JavaScript"],
+                "runtimePlatform": "Web Browser",
+                "license": "https://github.com/vergil-lai/img-text-selection/blob/main/LICENSE",
+                "author": {
+                    "@type": "Person",
+                    "name": "Vergil Lai",
+                    "url": "https://github.com/vergil-lai"
+                }
+            }
+        </script>
     </head>
     <body>
         <header>
@@ -28,14 +66,15 @@
                     <a href="#quickstart" data-zh="快速接入">Quick start</a>
                     <a href="https://www.npmjs.com/package/img-text-selection">npm</a>
                     <a href="https://github.com/vergil-lai/img-text-selection">GitHub ↗</a>
-                    <button
+                    <a
+                        href="/zh/"
                         id="language"
                         title="Switch to Chinese"
                         data-zh-label="切换到英文"
                         data-zh="EN"
                     >
                         中文
-                    </button>
+                    </a>
                     <button
                         id="theme"
                         aria-label="Toggle dark mode"
@@ -157,7 +196,7 @@
                         </button>
                     </div>
                     <div class="stage">
-                        <img id="document" draggable="false" alt="" />
+                        <img id="document" draggable="false" alt="PrintBridge" />
                     </div>
                     <div class="row info">
                         <span id="feedback" role="status"></span>
@@ -215,11 +254,19 @@
                     <h2 data-zh="快速接入">Quick start</h2>
                     <a
                         id="api"
+                        data-zh-href="https://github.com/vergil-lai/img-text-selection/blob/main/README_zh.md#api"
                         href="https://github.com/vergil-lai/img-text-selection#api"
                         data-zh="API 文档 ↗"
                         >API docs ↗</a
                     >
                 </div>
+                <p
+                    data-zh="img-text-selection 是一个 JavaScript / TypeScript 库，可为现有图片叠加可选择的文字层。先在页面中放入 id 为 photo 的 img 元素，再运行以下代码。"
+                >
+                    img-text-selection is a JavaScript and TypeScript library that adds a selectable
+                    text layer to existing images. Add an img element with the ID photo to your page
+                    before running this example.
+                </p>
                 <div class="install">
                     <code>npm install img-text-selection</code
                     ><button data-copy="install" data-zh="复制命令">Copy command</button>
@@ -232,8 +279,61 @@
                         </div>
                         <button data-copy="code" data-zh="复制代码">Copy code</button>
                     </div>
-                    <pre><code></code></pre>
+                    <pre><code>import { createImgTextSelection, JSDELIVR_MODELS } from 'img-text-selection';
+import 'img-text-selection/style.css';
+
+const runtime = createImgTextSelection({
+    model: JSDELIVR_MODELS.ppocrv6Tiny,
+});
+const photo = document.querySelector&lt;HTMLImageElement&gt;('#photo')!;
+await photo.decode();
+const binding = runtime.attach(photo);
+await binding.activate();</code></pre>
                 </div>
+                <h3 data-zh="浏览器如何识别图片？">How does browser OCR work?</h3>
+                <p
+                    data-zh="Web Worker 通过 ONNX Runtime Web 在本地执行文字检测和识别，优先使用 WebGPU，无法使用时回退到 WebAssembly SIMD。体验页从 jsDelivr 加载模型和运行时文件，无需向 OCR 服务上传图片。"
+                >
+                    A Web Worker runs text detection and recognition locally with ONNX Runtime Web,
+                    using WebGPU or a WebAssembly SIMD fallback. This demo loads model and runtime
+                    files from jsDelivr without uploading images to an OCR service.
+                </p>
+                <h3 data-zh="如何复制截图中的表格？">How can I copy a table from a screenshot?</h3>
+                <p
+                    data-zh="选择「销售单」，拖选单元格，按 Ctrl+C 或 ⌘C，再粘贴到电子表格。剪贴板包含 HTML 和 TSV。请使用边框清晰、方向端正的表格，合并单元格可能识别有误。"
+                >
+                    Choose Sales slip, drag across cells, press Ctrl+C or ⌘C and paste into a
+                    spreadsheet. The clipboard contains HTML and TSV. Use upright grids with visible
+                    borders. Merged cells may be misread.
+                </p>
+                <p>
+                    <a
+                        href="https://github.com/vergil-lai/img-text-selection/blob/main/guides/integrations.md"
+                        data-zh-href="https://github.com/vergil-lai/img-text-selection/blob/main/guides/integrations_zh.md"
+                        data-zh="Vue 和 React 接入示例"
+                        >Vue and React examples</a
+                    >
+                    ·
+                    <a
+                        href="https://github.com/vergil-lai/img-text-selection/blob/main/guides/faq.md"
+                        data-zh-href="https://github.com/vergil-lai/img-text-selection/blob/main/guides/faq_zh.md"
+                        data-zh="常见问题"
+                        >FAQ</a
+                    >
+                    ·
+                    <a
+                        href="https://github.com/vergil-lai/img-text-selection/blob/main/guides/comparison.md"
+                        data-zh-href="https://github.com/vergil-lai/img-text-selection/blob/main/guides/comparison_zh.md"
+                        data-zh="OCR 方案对比"
+                        >OCR comparison</a
+                    >
+                    ·
+                    <a href="https://github.com/vergil-lai/img-text-selection/blob/main/LICENSE"
+                        >MIT</a
+                    >
+                    ·
+                    <a href="https://github.com/vergil-lai">Vergil Lai</a>
+                </p>
             </section>
         </main>
         <script type="module" src="/src/main.ts"></script>

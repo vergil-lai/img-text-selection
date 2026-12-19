@@ -1,4 +1,4 @@
-# Image component integrations
+# UI Framework Integration Examples
 
 [Back to README](../README.md) · [简体中文](./integrations_zh.md)
 
@@ -12,6 +12,13 @@ Import `img-text-selection/style.css` once in your app entry or root layout. The
 | CSS background only                                                                   | Configure the component to render an `<img>` first.                                                |
 
 The default selector is `img`. Use `selector` to include only the intended images when a wrapper also contains icons or placeholders. A click on a mask, button or SVG does not search for an image underneath.
+
+## Choosing a binding
+
+**Verification scope.** The library tests its Vue and React adapters, including server rendering. The third-party snippets below have not all been exercised in full applications. Check the rendered DOM, click target and image URL with the version you use.
+
+- For a native image, use `runtime.attach(image)`. In Vue, use `v-img-text-selection` or the `imageRef` template ref from `useImgTextSelection()`. In React, pass the hook’s callback ref directly to `<img ref={ref} />`. See the [native image examples](../README.md#framework-integration).
+- For internal or dynamically inserted images, bind a stable HTML wrapper with `runtime.delegate(container)`, Vue’s `.delegate` modifier or either adapter’s `useImgTextSelectionDelegate()`. Delegation responds to direct image clicks even when the runtime uses manual activation.
 
 ## Next.js
 
@@ -104,7 +111,7 @@ An offscreen [`el-image`](https://element-plus.org/en-US/component/image.html) w
 
 ### Naive UI
 
-Disable previews on [`n-image`](https://www.naiveui.com/en-US/os-theme/components/image) with `preview-disabled`. Use `img-props` to mark the inner image with your own class so the selector can exclude other images in the wrapper.
+Disable previews on [`n-image`](https://github.com/tusen-ai/naive-ui/blob/main/src/image/demos/enUS/index.demo-entry.md) with `preview-disabled`. Use `img-props` to mark the inner image with your own class so the selector can exclude other images in the wrapper.
 
 ```vue
 <template>

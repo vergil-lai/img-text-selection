@@ -12,35 +12,12 @@ import receipt from '../../demo/typescript/src/sample.png';
 import { setupZoom } from './zoom';
 import './style.css';
 
-const languageKey = 'img-text-selection:language';
-let zh = /^zh(?:-|$)/i.test(navigator.language);
-try {
-    const saved = localStorage.getItem(languageKey);
-    if (saved === 'zh' || saved === 'en') zh = saved === 'zh';
-} catch {
-    // 浏览器禁用存储时仍可按浏览器语言启动。
-}
+import { localize, translateText } from './language';
 
-function translateText(element: HTMLElement) {
-    const meta = element instanceof HTMLMetaElement;
-    element.dataset.en ??= meta ? element.content : element.textContent;
-    const text = zh ? element.dataset.zh! : element.dataset.en;
-    if (meta) element.content = text;
-    else element.textContent = text;
-}
+let zh = document.documentElement.lang === 'zh-CN';
 
 function renderLanguage() {
-    document.documentElement.lang = zh ? 'zh-CN' : 'en';
-    document.querySelectorAll<HTMLElement>('[data-zh]').forEach(translateText);
-    for (const element of document.querySelectorAll<HTMLElement>('[data-zh-label]')) {
-        element.dataset.enLabel ??= element.title || element.getAttribute('aria-label')!;
-        const label = zh ? element.dataset.zhLabel! : element.dataset.enLabel;
-        if (element.hasAttribute('aria-label')) element.setAttribute('aria-label', label);
-        if (element.title) element.title = label;
-    }
-    document.querySelector<HTMLAnchorElement>('#api')!.href = zh
-        ? 'https://github.com/vergil-lai/img-text-selection/blob/main/README_zh.md#api'
-        : 'https://github.com/vergil-lai/img-text-selection#api';
+    localize(document, zh);
     const selected = samples.querySelector('[aria-pressed="true"]');
     if (selected) image.alt = selected.textContent!;
     if (error.textContent) showFileError();
@@ -376,15 +353,10 @@ function modelSnippet() {
 });`;
 }
 
+const code = document.querySelector('pre code')!;
+const typescript = code.textContent;
 const snippets = [
-    () => `import { createImgTextSelection, JSDELIVR_MODELS } from 'img-text-selection';
-import 'img-text-selection/style.css';
-
-${modelSnippet()}
-const photo = document.querySelector<HTMLImageElement>('#photo')!;
-await photo.decode();
-const binding = runtime.attach(photo);
-await binding.activate();`,
+    () => typescript.replace('ppocrv6Tiny', selectedModel()),
     () => `// main.ts
 import { createApp } from 'vue';
 import { createImgTextSelection, JSDELIVR_MODELS } from 'img-text-selection';
@@ -398,7 +370,6 @@ createApp(App).use(createImgTextSelectionPlugin({ runtime })).mount('#app');
 // ${zh ? '在 App.vue 的 <template> 内使用' : 'Inside <template> in App.vue'}
 // <img v-img-text-selection src="/photo.png" alt="${zh ? '示例' : 'Example'}" />`,
 ];
-const code = document.querySelector('pre code')!;
 const languages = document.querySelectorAll<HTMLButtonElement>('#languages button');
 let snippet = 0;
 function renderSnippet() {
@@ -415,14 +386,12 @@ bindModel();
 renderLanguage();
 showDefaultSample();
 
-document.querySelector('#language')!.addEventListener('click', () => {
+document.querySelector<HTMLAnchorElement>('#language')!.addEventListener('click', (event) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
     zh = !zh;
+    history.replaceState(null, '', (zh ? '/zh/' : '/') + location.search + location.hash);
     renderLanguage();
-    try {
-        localStorage.setItem(languageKey, zh ? 'zh' : 'en');
-    } catch {
-        // 存储不可用时，仅在当前页面保留用户的选择。
-    }
 });
 
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
@@ -434,6 +403,6 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')
         } catch {
             button.textContent = zh ? '请手动复制' : 'Copy manually';
         }
-        setTimeout(() => translateText(button), 1600);
+        setTimeout(() => translateText(button, zh), 1600);
     });
 }
