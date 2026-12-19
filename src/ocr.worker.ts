@@ -38,12 +38,13 @@ async function createSessionPair(
         graphOptimizationLevel: 'all',
     };
     const detection = await ort.InferenceSession.create(assets.detection, options);
+    let recognition: ort.InferenceSession | undefined;
     try {
-        const recognition = await ort.InferenceSession.create(assets.recognition, options);
+        recognition = await ort.InferenceSession.create(assets.recognition, options);
         const dictionary = await fetchJson<string[]>(assets.dictionary);
         return { detection, recognition, backend, dictionary, key };
     } catch (error) {
-        await detection.release();
+        await Promise.allSettled([detection.release(), recognition?.release()]);
         throw error;
     }
 }
@@ -108,10 +109,12 @@ async function decodeImage(bytes: ArrayBuffer): Promise<ImageData> {
     }
 }
 
-/** 解码图片、执行 OCR 流水线并包装为主线程可消费的结果。 */
-async function execute(request: OcrWorkerRequest, forceWasm = false): Promise<OcrResult> {
-    respond({ type: 'progress', taskId: request.taskId, stage: 'loading' });
-    const image = await decodeImage(request.image);
+/** 使用已解码的图片执行 OCR，回退到 WASM 时复用同一份像素。 */
+async function execute(
+    request: OcrWorkerRequest,
+    image: ImageData,
+    forceWasm = false,
+): Promise<OcrResult> {
     const pair = await prepareSessions(request.assets, forceWasm);
     const lines = await runOcrPipeline(
         image,
@@ -137,17 +140,31 @@ async function execute(request: OcrWorkerRequest, forceWasm = false): Promise<Oc
 
 /** 识别请求；WebGPU 推理失败时自动以 WASM 重试。 */
 async function recognize(request: OcrWorkerRequest): Promise<void> {
+    respond({ type: 'progress', taskId: request.taskId, stage: 'loading' });
+    let image: ImageData;
+    try {
+        image = await decodeImage(request.image);
+    } catch (error) {
+        respond({
+            type: 'error',
+            taskId: request.taskId,
+            code: 'decode_failed',
+            message: error instanceof Error ? error.message : 'Image decoding failed',
+        });
+        return;
+    }
+
     try {
         let result: OcrResult;
         try {
-            result = await execute(request);
+            result = await execute(request, image);
         } catch (error) {
             const isSemanticFailure =
                 error instanceof Error && 'code' in error && error.code === 'no_reliable_text';
             if (sessions?.backend !== 'webgpu' || isSemanticFailure) throw error;
             // 仅将运行时失败回退到 WASM；无文本并非后端不兼容。
             await releaseSessions();
-            result = await execute(request, true);
+            result = await execute(request, image, true);
         }
         respond({ type: 'result', taskId: request.taskId, result });
     } catch (error) {

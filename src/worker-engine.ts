@@ -131,13 +131,7 @@ export class WorkerOcrEngine implements OcrEngine {
     dispose(): void {
         if (this.#disposed) return;
         this.#disposed = true;
-        const error = new Error('OCR engine has been disposed');
-        for (const task of this.#pending.values()) task.reject(error);
-        this.#pending.clear();
-        this.#worker?.removeEventListener('message', this.#handleMessage);
-        this.#worker?.removeEventListener('error', this.#handleError);
-        this.#worker?.terminate();
-        this.#worker = undefined;
+        this.#resetWorker(new Error('OCR engine has been disposed'));
     }
 
     #ensureWorker(): Worker {
@@ -157,19 +151,20 @@ export class WorkerOcrEngine implements OcrEngine {
         this.#pending.delete(response.taskId);
         if (response.type === 'result') task.resolve(response.result);
         else {
-            this.#resetWorker();
             task.reject(Object.assign(new Error(response.message), { code: response.code }));
+            if (response.code !== 'no_reliable_text' && response.code !== 'decode_failed') {
+                this.#resetWorker(new Error('OCR worker was reset'));
+            }
         }
     };
 
     readonly #handleError = (event: ErrorEvent): void => {
-        const error = new Error(event.message || 'OCR worker failed');
-        for (const task of this.#pending.values()) task.reject(error);
-        this.#pending.clear();
-        this.#resetWorker();
+        this.#resetWorker(new Error(event.message || 'OCR worker failed'));
     };
 
-    #resetWorker(): void {
+    #resetWorker(error: Error): void {
+        for (const task of this.#pending.values()) task.reject(error);
+        this.#pending.clear();
         this.#worker?.removeEventListener('message', this.#handleMessage);
         this.#worker?.removeEventListener('error', this.#handleError);
         this.#worker?.terminate();

@@ -1,6 +1,6 @@
 ---
 name: img-text-selection
-description: Integrate or troubleshoot the img-text-selection npm package in browser apps. Use for selectable text on images, local OCR, copying table cells, Vue or React bindings, and preview or lazy-loading conflicts. 适用于图片文字选择、提取文字和复制表格的接入与排障。
+description: Integrate or troubleshoot the img-text-selection npm package in browser apps. Use for selectable text on images, local OCR, copying table cells, Vue or React bindings, CORS or authenticated images (readImage), and preview or lazy-loading conflicts. 适用于图片文字选择、提取文字、复制表格和跨域鉴权图片的接入与排障。
 ---
 
 # img-text-selection
@@ -13,14 +13,25 @@ description: Integrate or troubleshoot the img-text-selection npm package in bro
 
 ## Choose one interaction per image
 
-| Goal                                                            | Approach                                                                                                                                                                                    |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Select text directly on a single image                          | `runtime.attach(image)`. A selector binds only its first match, which must be an image.                                                                                                     |
-| Support a gallery, rich HTML, lazy images or component wrappers | `runtime.delegate(container, { selector: 'img[data-ocr]' })` on a stable HTML container. Mark intended images or omit the selector for all images. No scanning or extra observer is needed. |
-| Keep click-to-preview and provide an OCR button                 | `runtime.attach(image, { trigger: 'manual' })`, then `await binding.activate()`. Close with `binding.deactivate()`. Exclude that image from any delegated click area.                       |
-| Read the entire image without showing a layer                   | Call `runtime.getText(image)`, `getTables(image)` or `getContent(image)` directly. No binding is needed.                                                                                    |
+| Goal                                        | Approach                                                                                                                                                                         |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Select text on one image                    | `attach(image)` accepts a native image or a selector whose first match must be an `img`. Click activates by default.                                                             |
+| Support a gallery, rich HTML or lazy images | `delegate(container)` listens on a stable HTML container, including for images inserted later. No scanning or extra observer is needed.                                          |
+| Keep click-to-preview                       | Use `runtime.attach(image, { trigger: 'manual' })`. Call `await binding.activate()` from the OCR button and `binding.deactivate()` to close. Exclude this image from delegation. |
+| Read data without a layer                   | Call `runtime.getText(image)`, `runtime.getTables(image)` or `runtime.getContent(image)` directly.                                                                               |
 
-Create a vanilla runtime on the client with `createImgTextSelection()` from `img-text-selection`. Share it across related images. A runtime has one active layer. The per-image trigger overrides the runtime default (`'click'`). Delegation always activates on click, even with a manual runtime.
+On the client, share one runtime across related images. It shows one active layer at a time.
+
+```ts
+import { createImgTextSelection } from 'img-text-selection';
+import 'img-text-selection/style.css';
+
+const runtime = createImgTextSelection();
+const binding = runtime.attach('#receipt'); // One <img> outside the gallery.
+const gallery = runtime.delegate('#gallery', { selector: 'img[data-ocr]' });
+```
+
+On teardown, dispose each handle you own (`binding.dispose()`, `gallery.dispose()`). An `attach` trigger overrides the runtime default. Delegation always activates on click, even with a manual runtime. Omit `selector` to include all images in the container.
 
 Delegation matches the **actual click target**. A mask, icon or CSS background is not an image. A preview handler on the parent can still run when the image receives the click. Preserve previews with separate controls, or disable the component's preview when OCR should own the click. Avoid guessing the first descendant, overriding pointer events or suppressing business handlers. Teleported or portaled images outside the container need their own integration.
 
@@ -30,19 +41,25 @@ Delegation matches the **actual click target**. A mask, icon or CSS background i
 - **React 18/19** — Import the same hook names from `img-text-selection/react`. Pass the returned `ref` to the image or delegated wrapper. A component that forwards its ref to a native image works directly, e.g. MUI `<CardMedia component="img" ref={ref} image={src} />`. `ImgTextSelectionProvider` is optional and reads its initial `options` only.
 - **SSR** — Bind after mount. For Next.js App Router use a client component with `next/image` and its forwarded ref. For Nuxt, delegate on a stable wrapper around `<NuxtImg>`. Wait for the final image before manual OCR. For component-specific examples, see `guides/integrations.md` or `guides/integrations_zh.md` in the installed package when present.
 
-Hooks and composables own their bindings and prefer an explicit `{ runtime }`, then the plugin or nearest provider, then a shared browser runtime. Avoid one runtime per component. For imperative integrations, unsubscribe and dispose owned bindings or delegations on teardown. Only the runtime owner calls `await runtime.dispose()`.
+Hooks and composables own their bindings and prefer an explicit `{ runtime }`, then the plugin or nearest provider, then a shared browser runtime. Avoid one runtime per component. Unsubscribe manual listeners on teardown. Only the runtime owner calls `await runtime.dispose()`.
 
 Single-image adapters expose `binding`, `state`, `activate()` and `deactivate()`. Delegated adapters expose `state`, `activeImage`, `activeBinding` and `deactivate()`. In Vue, read reactive values with `.value` in script. In React, read them directly. For a delegated loading indicator, associate it with `activeImage` and handle `null` when idle.
 
+## Read images and handle errors
+
+- If CORS or authentication blocks the default fetch, use `createImgTextSelection({ readImage })` with an authorized same-origin endpoint. Each `async readImage(image)` call must return a fresh `ArrayBuffer` for the same image and crop. The Worker takes ownership of the buffer. Throw on failure. The library will not retry the original URL.
+- Catch rejected reads and clipboard writes. `getTables()` resolves to `[]` when text is found without a table. For interactive OCR, check `state.error` when `state.status === 'error'`.
+- If the installed version exposes `error.code`, distinguish `no_reliable_text` (no usable text) from `decode_failed` (unreadable image bytes).
+
 ## Read results and configure models
 
-- `getText` returns a string. `getTables` returns `string[][][]` indexed by table, row, column. `getContent` returns `(string | string[][])[]` in reading order. Use it for mixed text and tables. Pass `true` as the second argument only when clipboard output is requested. Handle rejected reads and clipboard writes.
+- `getText` returns a string. `getTables` returns `string[][][]` indexed by table, row, column. `getContent` returns `(string | string[][])[]` in reading order. Use it for mixed text and tables. Pass `true` as the second argument only when clipboard output is requested.
 - Start with bundled PP-OCRv6 Tiny. For a different model use a package's default export or a directory URL, e.g. `createImgTextSelection({ model: JSDELIVR_MODELS.ppocrv6Small })` with both imports from the root package. A split `model` requires both `detection` (locate lines) and `recognition` (read lines and supply the dictionary). Keep local assets when offline operation is required.
 - Cache identity uses the selected image URL and intrinsic dimensions. Version mutable URLs if the bytes can change at the same size. `cache.maxEntries` or `cache.ttl` set to zero disables result caching.
 
 ## Verify the behavior
 
-1. Check the consumer's types and build. In a browser, exercise the requested interaction with a loaded image containing known text. Inspect `state.status` and `state.error` on failure. A cache hit may go directly to `active`.
+1. Check the consumer's types and build. In a browser, exercise the requested interaction with a loaded image containing known text. A cache hit may go directly to `active`.
 2. For the overlay, drag-select and copy text. For table output, check row and column order and empty cells. Detection works best on upright, visibly bordered grids.
 3. For dynamic UIs, replace an image or switch during recognition. Check that old results do not reappear and the intended preview behavior survives.
-4. If clicks do nothing, inspect `event.target` and the selector. If recognition fails, check the network response for `image.currentSrc || image.src` (including optimized URLs), CORS, the module worker, ONNX Runtime `.mjs` and `.wasm`, and model files. Confirm which checks actually ran.
+4. If clicks do nothing, inspect `event.target` and the selector. If recognition fails, check the bytes returned by `readImage` or the response for `image.currentSrc || image.src` (including optimized URLs and CORS). Then check the module worker, ONNX Runtime `.mjs` and `.wasm`, and model files. Confirm which checks actually ran.

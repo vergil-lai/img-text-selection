@@ -198,7 +198,31 @@ describe('WorkerOcrEngine', () => {
         await expect(engine.recognize(document.createElement('img'))).rejects.toThrow('disposed');
     });
 
-    test('recreates a worker after a task error so retry can recover', async () => {
+    test.each(['no_reliable_text', 'decode_failed'])(
+        'keeps queued images running after %s',
+        async (code) => {
+            const worker = new FakeWorker();
+            worker.postMessage.mockImplementationOnce(({ taskId }) => {
+                queueMicrotask(() => {
+                    const data = { type: 'error', taskId, code, message: 'bad image' };
+                    worker.dispatchEvent(new MessageEvent('message', { data }));
+                });
+            });
+            const engine = new WorkerOcrEngine({
+                workerFactory: () => worker as unknown as Worker,
+                readImage: async () => new ArrayBuffer(1),
+            });
+            const first = engine.recognize(document.createElement('img'));
+            const second = engine.recognize(document.createElement('img'));
+
+            await expect(first).rejects.toMatchObject({ code });
+            expect(worker.terminate).not.toHaveBeenCalled();
+            await expect(second).resolves.toEqual(result);
+            engine.dispose();
+        },
+    );
+
+    test('rejects queued tasks on worker reset and allows retry', async () => {
         const failed = new FailingWorker();
         const recovered = new FakeWorker();
         const workerFactory = vi
@@ -210,10 +234,14 @@ describe('WorkerOcrEngine', () => {
             readImage: async () => new ArrayBuffer(0),
         });
 
-        await expect(engine.recognize(document.createElement('img'))).rejects.toThrow(
-            'init failed',
-        );
-        await expect(engine.recognize(document.createElement('img'))).resolves.toEqual(result);
+        const image = document.createElement('img');
+        const first = engine.recognize(document.createElement('img'));
+        const queued = engine.recognize(image);
+        await Promise.all([
+            expect(first).rejects.toThrow('init failed'),
+            expect(queued).rejects.toThrow(),
+        ]);
+        await expect(engine.recognize(image)).resolves.toEqual(result);
 
         expect(failed.terminate).toHaveBeenCalledOnce();
         expect(workerFactory).toHaveBeenCalledTimes(2);
