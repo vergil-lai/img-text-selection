@@ -9,9 +9,12 @@ import {
 } from '../src/index';
 
 describe('createImgTextSelection', () => {
-    test('exposes only trigger, model and cache options', () => {
+    test('exposes trigger, model, readImage and cache options', () => {
         expectTypeOf<keyof ImgTextSelectionOptions>().toEqualTypeOf<
-            'trigger' | 'model' | 'cache'
+            'trigger' | 'model' | 'readImage' | 'cache'
+        >();
+        expectTypeOf<ImgTextSelectionOptions['readImage']>().toEqualTypeOf<
+            ((image: HTMLImageElement) => Promise<ArrayBuffer>) | undefined
         >();
     });
 

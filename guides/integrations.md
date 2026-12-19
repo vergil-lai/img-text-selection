@@ -61,7 +61,7 @@ If you enable `placeholder`, wait for the final image before extracting text. A 
 ### SSR, optimized URLs and source changes
 
 - Both examples render `idle` on the server and bind after client mount. Avoid creating a shared runtime at server module scope.
-- OCR fetches `img.currentSrc || img.src`. This can be a `/_next/image?…`, `/_ipx/…` or CDN URL. Check the actual response and its resolution in the browser network panel. Cross-origin responses must allow reads via CORS.
+- By default, OCR fetches `img.currentSrc || img.src`. This can be a `/_next/image?…`, `/_ipx/…` or CDN URL. Check the actual response and its resolution in the browser network panel. Cross-origin responses must allow reads via CORS. You can also use [`readImage`](../README.md#readimage) with a same-origin endpoint. Make sure the returned image matches the crop shown on the page.
 - When the parent changes `src` and the new image loads with a different URL or intrinsic size, the old layer closes. Click again to recognize the new image. If the bytes change at the same URL and dimensions, version the URL to avoid a stale cache hit.
 
 ## Vue

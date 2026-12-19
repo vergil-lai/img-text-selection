@@ -298,6 +298,7 @@ All options are optional. Each runtime owns its worker and result cache. The wor
 | `model`             | `OcrModelSource \| { detection: OcrModelSource, recognition: OcrModelSource }` | Local Tiny          | One source supplies both stages. To mix sources, provide both fields below.                                                           |
 | `model.detection`   | `OcrModelSource`                                                               | Required when split | Model that locates text regions.                                                                                                      |
 | `model.recognition` | `OcrModelSource`                                                               | Required when split | Model and dictionary that convert regions into text.                                                                                  |
+| `readImage`         | `(image: HTMLImageElement) => Promise<ArrayBuffer>`                            | `fetch`             | Supply image bytes through a proxy or an authenticated request.                                                                       |
 | `cache`             | `{ maxEntries?: number, ttl?: number }`                                        | See below           | Set either field independently. Setting either to `0` disables result caching.                                                        |
 | `cache.maxEntries`  | `number`                                                                       | `100`               | Nonnegative safe integer. At capacity the runtime discards expired entries first, then the least recently used entry.                 |
 | `cache.ttl`         | `number`                                                                       | `3_600_000`         | Nonnegative finite lifetime in milliseconds from insertion. Hits do not extend it. The next read after expiry runs recognition again. |
@@ -316,6 +317,34 @@ const runtime = createImgTextSelection({
     cache: { maxEntries: 100, ttl: 3_600_000 },
 });
 ```
+
+### `readImage`
+
+By default, the runtime fetches `image.currentSrc || image.src`. If a CDN allows display but blocks cross-origin reads, keep the original image URL and load the same file for OCR through a same-origin endpoint. This example assumes your server checks access and returns the original image file by ID.
+
+```html
+<img id="receipt" src="https://cdn.example.com/42.png" data-image-id="42" alt="" />
+```
+
+```ts
+import { createImgTextSelection } from 'img-text-selection';
+
+const runtime = createImgTextSelection({
+    async readImage(image) {
+        const id = image.dataset.imageId;
+        if (!id) throw new Error('Missing image ID');
+        const response = await fetch(`/api/images/${encodeURIComponent(id)}`);
+        if (!response.ok) throw new Error(`Image request failed: ${response.status}`);
+        return response.arrayBuffer();
+    },
+});
+
+runtime.attach('#receipt');
+```
+
+Cache hits skip `readImage`. Return a fresh `ArrayBuffer` on each call because ownership transfers to the worker. Throw an error if the read fails. The library propagates the error without retrying the original URL.
+
+In Vue, pass the runtime to `createImgTextSelectionPlugin({ runtime })`. In React, pass it to the `runtime` prop of `ImgTextSelectionProvider` or set `readImage` in the provider’s `options`.
 
 ### `ImgTextSelectionRuntime`
 
@@ -395,7 +424,7 @@ The playground starts in Simplified Chinese if your browser prefers Chinese, or 
 ## Integration notes
 
 - **Bundlers.** The runtime references assets with `new URL(..., import.meta.url)`. Vite and Webpack 5+ copy these files during the build. Check that your deployment includes all of them.
-- **Cross-origin images.** The worker engine uses `fetch` to read the original image bytes. Serve images from the same origin or configure the image server to return the appropriate CORS headers.
+- **Cross-origin images.** The default reader requires CORS permission. You can also use [`readImage`](#readimage) to load bytes from a same-origin endpoint.
 - **First load.** The first activation loads the selected models (about 6 MB for PP-OCRv6 Tiny or 31 MB for PP-OCRv6 Small) and ONNX Runtime WASM. HTTP caching determines whether later visits reuse them.
 
 ## License

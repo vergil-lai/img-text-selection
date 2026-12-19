@@ -61,7 +61,7 @@ const { containerRef, state } = useImgTextSelectionDelegate();
 ### SSR、优化地址和换图
 
 - 两个示例在服务端均为 `idle`，客户端挂载后才绑定。不要在服务端模块顶层创建共享 Runtime。
-- OCR 通过 `fetch` 读取 `img.currentSrc || img.src`，实际地址可能是 `/_next/image?…`、`/_ipx/…` 或图片服务的 CDN 地址。先在浏览器网络面板确认返回的是清晰的图片。跨域地址还要允许页面通过 CORS 读取。
+- OCR 默认通过 `fetch` 读取 `img.currentSrc || img.src`，实际地址可能是 `/_next/image?…`、`/_ipx/…` 或图片服务的 CDN 地址。先在浏览器网络面板确认返回的是清晰的图片。跨域地址还要允许页面通过 CORS 读取。也可以用 [`readImage`](../README_zh.md#readimage) 从同源接口读取，确保返回的图片与页面上显示的图片裁剪范围一致。
 - 父组件更新 `src` 后，新图加载且地址或原始尺寸变化时，旧图层会关闭。再点击即可识别新图。相同 URL 和尺寸下替换文件内容时，使用带版本的地址避免命中旧缓存。
 
 ## Vue

@@ -26,6 +26,17 @@ class FakeWorker extends EventTarget {
     readonly terminate = vi.fn();
 }
 
+function stubWorker() {
+    const worker = new FakeWorker();
+    vi.stubGlobal(
+        'Worker',
+        vi.fn(function () {
+            return worker;
+        }),
+    );
+    return worker;
+}
+
 class FailingWorker extends EventTarget {
     readonly postMessage = vi.fn((message: { type: string; taskId: string }) => {
         queueMicrotask(() => {
@@ -45,6 +56,48 @@ class FailingWorker extends EventTarget {
 }
 
 describe('WorkerOcrEngine', () => {
+    test('uses the public readImage callback instead of fetch and transfers its bytes', async () => {
+        const worker = stubWorker();
+        vi.stubGlobal('fetch', vi.fn());
+        const bytes = new Uint8Array([1, 2, 3]).buffer;
+        const readImage = vi.fn(async () => bytes);
+        const runtime = createImgTextSelection({ readImage });
+        try {
+            const image = document.createElement('img');
+            image.src = 'https://cdn.example.com/image.png';
+            await expect(runtime.recognize(image)).resolves.toEqual(result);
+            await expect(runtime.recognize(image)).resolves.toEqual(result);
+            expect(readImage).toHaveBeenCalledExactlyOnceWith(image);
+            expect(fetch).not.toHaveBeenCalled();
+            expect(worker.postMessage).toHaveBeenCalledWith(
+                expect.objectContaining({ image: bytes }),
+                [bytes],
+            );
+        } finally {
+            await runtime.dispose();
+            vi.unstubAllGlobals();
+        }
+    });
+
+    test('propagates readImage errors without falling back to fetch', async () => {
+        const error = new Error('Image access denied');
+        vi.stubGlobal('fetch', vi.fn());
+        const runtime = createImgTextSelection({
+            async readImage() {
+                throw error;
+            },
+        });
+        try {
+            const image = document.createElement('img');
+            image.src = '/private.png';
+            await expect(runtime.recognize(image)).rejects.toBe(error);
+            expect(fetch).not.toHaveBeenCalled();
+        } finally {
+            await runtime.dispose();
+            vi.unstubAllGlobals();
+        }
+    });
+
     test('lazily reuses one worker and transfers image bytes', async () => {
         const worker = new FakeWorker();
         const workerFactory = vi.fn(() => worker as unknown as Worker);
@@ -100,13 +153,7 @@ describe('WorkerOcrEngine', () => {
         [{ detection: tinyModel, recognition: smallModel }, tiny, small],
         [{ detection: smallModel, recognition: tinyModel }, small, tiny],
     ] as const)('uses bundled ONNX Runtime with model %j', async (model, det, rec) => {
-        const worker = new FakeWorker();
-        vi.stubGlobal(
-            'Worker',
-            vi.fn(function () {
-                return worker;
-            }),
-        );
+        const worker = stubWorker();
         vi.stubGlobal(
             'fetch',
             vi.fn(async () => new Response(new ArrayBuffer(1))),
@@ -118,6 +165,7 @@ describe('WorkerOcrEngine', () => {
             const image = document.createElement('img');
             image.src = '/image.png';
             await runtime.recognize(image);
+            expect(fetch).toHaveBeenCalledWith(image.src, { credentials: 'same-origin' });
             expect(worker.postMessage).toHaveBeenCalledWith(
                 expect.objectContaining({
                     assets: {

@@ -11,8 +11,8 @@ export { JSDELIVR_MODELS } from './worker-engine';
 export function createImgTextSelection(
     options: ImgTextSelectionOptions = {},
 ): ImgTextSelectionRuntime {
-    const { model, ...runtimeOptions } = options;
-    const engine = new WorkerOcrEngine({ model });
+    const { model, readImage, ...runtimeOptions } = options;
+    const engine = new WorkerOcrEngine({ model, readImage });
     return new ImgTextSelectionRuntime({ ...runtimeOptions, engine });
 }
 

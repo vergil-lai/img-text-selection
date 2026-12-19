@@ -60,6 +60,8 @@ export interface ImgTextSelectionAttachOptions {
 export interface ImgTextSelectionOptions extends ImgTextSelectionAttachOptions {
     /** 默认使用 PP-OCRv6 Tiny。分开指定时，字典跟随识别模型。 */
     model?: OcrModelSource | { detection: OcrModelSource; recognition: OcrModelSource };
+    /** 替代默认 fetch。每次返回新的图片文件字节，缓冲区所有权将转移给 Worker。 */
+    readImage?: (image: HTMLImageElement) => Promise<ArrayBuffer>;
     cache?: {
         /** 最多缓存的识别结果数，默认 100，设为 0 关闭缓存。 */
         maxEntries?: number;

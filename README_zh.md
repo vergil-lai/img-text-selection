@@ -298,6 +298,7 @@ const runtime = createImgTextSelection({
 | `model`             | `OcrModelSource \| { detection: OcrModelSource, recognition: OcrModelSource }` | 本地 Tiny      | 单个来源同时提供两个阶段。分开指定时必须同时提供以下两个字段。                  |
 | `model.detection`   | `OcrModelSource`                                                               | 分开配置时必填 | 定位文字区域的检测模型。                                                        |
 | `model.recognition` | `OcrModelSource`                                                               | 分开配置时必填 | 将文字区域转换为文本的识别模型及字典。                                          |
+| `readImage`         | `(image: HTMLImageElement) => Promise<ArrayBuffer>`                            | `fetch`        | 自定义图片读取方式，适用于跨域代理或鉴权。                                      |
 | `cache`             | `{ maxEntries?: number, ttl?: number }`                                        | 见下两项       | 可单独设置任一字段。任一项为 `0` 时关闭结果缓存。                               |
 | `cache.maxEntries`  | `number`                                                                       | `100`          | 条数上限，须为非负安全整数。写满后优先清理过期结果，再淘汰最久未使用的结果。    |
 | `cache.ttl`         | `number`                                                                       | `3_600_000`    | 从写入开始计算的毫秒数，须为非负有限数。命中不续期，过期后下次读取时重新识别。  |
@@ -316,6 +317,34 @@ const runtime = createImgTextSelection({
     cache: { maxEntries: 100, ttl: 3_600_000 },
 });
 ```
+
+### `readImage`
+
+默认通过 `fetch` 读取 `image.currentSrc || image.src`。如果 CDN 允许显示图片，但不允许页面跨域读取，可以保留原图地址，让 OCR 从自己的同源接口获取同一张图片。下例假设后端会校验访问权限，按图片 ID 返回原图文件。
+
+```html
+<img id="receipt" src="https://cdn.example.com/42.png" data-image-id="42" alt="" />
+```
+
+```ts
+import { createImgTextSelection } from 'img-text-selection';
+
+const runtime = createImgTextSelection({
+    async readImage(image) {
+        const id = image.dataset.imageId;
+        if (!id) throw new Error('Missing image ID');
+        const response = await fetch(`/api/images/${encodeURIComponent(id)}`);
+        if (!response.ok) throw new Error(`Image request failed: ${response.status}`);
+        return response.arrayBuffer();
+    },
+});
+
+runtime.attach('#receipt');
+```
+
+缓存命中时不会调用 `readImage`。每次调用请返回新的 `ArrayBuffer`，因为 Worker 会接收缓冲区的所有权。读取失败时直接抛出错误，库不会再请求原图地址。
+
+Vue 可通过 `createImgTextSelectionPlugin({ runtime })` 复用上述实例。React 可将实例传给 `ImgTextSelectionProvider` 的 `runtime`，也可以在 Provider 的 `options` 中配置 `readImage`。
 
 ### `ImgTextSelectionRuntime`
 
@@ -395,7 +424,7 @@ pnpm dev
 ## 注意事项
 
 - **构建工具** — 运行时资源通过 `new URL(..., import.meta.url)` 引用，Vite / Webpack 5+ 会在构建时自动拷贝，请确保产物完整保留包内静态资源
-- **跨域图片** — 识别前会 `fetch` 图片原始字节，跨域图片需返回正确的 CORS 响应头（或使用同源图片）
+- **跨域图片** — 默认读取需要图片服务器允许 CORS，也可用 [`readImage`](#readimage) 从同源接口读取。
 - **首次加载** — 首次激活时按需加载模型（PP-OCRv6 Tiny 约 6 MB，PP-OCRv6 Small 约 31 MB）与 ONNX Runtime WASM，后续能否复用取决于 HTTP 缓存策略。
 
 ## License

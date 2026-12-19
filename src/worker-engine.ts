@@ -13,12 +13,11 @@ import type {
 import type { OcrWorkerAssets, OcrWorkerRequest, OcrWorkerResponse } from './worker-protocol';
 
 type WorkerFactory = () => Worker;
-type ImageReader = (image: HTMLImageElement) => Promise<ArrayBuffer>;
 
 interface WorkerEngineOptions {
     model?: ImgTextSelectionOptions['model'];
     workerFactory?: WorkerFactory;
-    readImage?: ImageReader;
+    readImage?: ImgTextSelectionOptions['readImage'];
 }
 
 interface PendingTask {
@@ -80,7 +79,7 @@ function defaultWorkerFactory(): Worker {
 export class WorkerOcrEngine implements OcrEngine {
     readonly #assets: OcrWorkerAssets;
     readonly #workerFactory: WorkerFactory;
-    readonly #readImage: ImageReader;
+    readonly #readImage: NonNullable<ImgTextSelectionOptions['readImage']>;
     readonly #pending = new Map<string, PendingTask>();
     #worker: Worker | undefined;
     #disposed = false;
